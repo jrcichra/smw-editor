@@ -1,7 +1,7 @@
 use egui::Vec2;
 use glow::*;
 use smwe_emu::{
-    emu::{RawOamEntry, SpriteOamTile},
+    emu::SpriteOamTile,
     Cpu,
 };
 use smwe_render::{
@@ -11,7 +11,6 @@ use smwe_render::{
 
 use super::sprite_layer::EditableSprite;
 
-#[allow(dead_code)]
 #[derive(Debug)]
 pub(super) struct LevelRenderer {
     layer1:   TileRenderer,
@@ -71,48 +70,6 @@ impl LevelRenderer {
         self.load_layer(gl, cpu, rom, fg_bg_gfx, true);
     }
 
-    /// Build sprite tiles from ROM sprite positions + emulator OAM tile data.
-    ///
-    /// `oam_map`: sprite_id → Vec<SpriteOamTile> collected by sprite_oam_tiles().
-    /// Each SpriteOamTile has dx/dy offsets from the emulator's fixed anchor
-    /// (x=0xD0, y=0x80). We apply those offsets to the ROM-decoded pixel position
-    /// so every tile of multi-tile sprites (Wiggler body, Dragon Coin frame) is
-    /// placed correctly relative to the sprite's actual in-level position.
-    #[allow(dead_code)]
-    pub(super) fn upload_sprites(
-        &mut self, gl: &Context, sprite_layer: &smwe_rom::level::SpriteLayer,
-        oam_map: &std::collections::HashMap<u8, Vec<SpriteOamTile>>, vertical: bool,
-    ) {
-        if self.destroyed {
-            return;
-        }
-        let mut tiles = Vec::new();
-
-        for spr in &sprite_layer.sprites {
-            let id = spr.sprite_id();
-            let oam_tiles = match oam_map.get(&id) {
-                Some(v) if !v.is_empty() => v,
-                _ => continue,
-            };
-
-            // Decode ROM pixel position for the sprite's anchor point
-            let (x_tile, y_tile) = spr.xy_pos();
-            let screen = spr.screen_number() as i32;
-            let (anchor_x, anchor_y) = if vertical {
-                let sx = screen % 2;
-                let sy = screen / 2;
-                (sx * 256 + x_tile as i32 * 16, sy * 512 + y_tile as i32 * 16)
-            } else {
-                (screen * 256 + x_tile as i32 * 16, y_tile as i32 * 16)
-            };
-
-            // Emit each OAM tile at anchor + its emulator-derived offset
-            push_sprite_oam_tiles(&mut tiles, anchor_x, anchor_y, oam_tiles);
-        }
-
-        self.sprites.set_tiles(gl, tiles);
-    }
-
     pub(super) fn upload_editable_sprites(
         &mut self, gl: &Context, sprite_layer: &[EditableSprite],
         oam_map: &std::collections::HashMap<u8, Vec<SpriteOamTile>>, _vertical: bool,
@@ -133,38 +90,6 @@ impl LevelRenderer {
             let anchor_y = spr.y as i32 * 16;
 
             push_sprite_oam_tiles(&mut tiles, anchor_x, anchor_y, oam_tiles);
-        }
-
-        self.sprites.set_tiles(gl, tiles);
-    }
-
-    /// Render sprites directly from a raw OAM snapshot taken after exec_sprites().
-    /// Since the camera starts at (0,0) after decompress_sublevel, OAM X/Y are
-    /// already level-space pixel coordinates — no anchor math needed.
-    #[allow(dead_code)]
-    pub(super) fn upload_sprites_oam(&mut self, gl: &Context, entries: &[RawOamEntry], _vertical: bool) {
-        if self.destroyed {
-            return;
-        }
-        let mut tiles = Vec::new();
-
-        for entry in entries {
-            let px = entry.x as u32;
-            let py = entry.y as u32;
-            let t = entry.tile_word;
-
-            if entry.is_16x16 {
-                let (xn, xf) = if t & 0x4000 == 0 { (0u32, 8u32) } else { (8, 0) };
-                let (yn, yf) = if t & 0x8000 == 0 { (0u32, 8u32) } else { (8, 0) };
-                let attr = t & 0xFE00;
-                let base = t & 0x01FF;
-                tiles.push(sp_tile(px + xn, py + yn, attr | (base & 0x1FF)));
-                tiles.push(sp_tile(px + xf, py + yn, attr | ((base + 1) & 0x1FF)));
-                tiles.push(sp_tile(px + xn, py + yf, attr | ((base + 16) & 0x1FF)));
-                tiles.push(sp_tile(px + xf, py + yf, attr | ((base + 17) & 0x1FF)));
-            } else {
-                tiles.push(sp_tile(px, py, t));
-            }
         }
 
         self.sprites.set_tiles(gl, tiles);

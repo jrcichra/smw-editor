@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{Button, RichText, ScrollArea, Ui, Window};
-use egui_file_dialog::FileDialog;
 
 use crate::{
     project::Project,
@@ -13,7 +12,7 @@ pub struct UiProjectCreator {
     recent_files: Vec<PathBuf>,
     err_base_rom_path: String,
     err_project_creation: String,
-    file_dialog: FileDialog,
+    file_dialog: Option<PathBuf>,
 }
 
 impl Default for UiProjectCreator {
@@ -24,7 +23,7 @@ impl Default for UiProjectCreator {
             recent_files: Project::load_recent_files(),
             err_base_rom_path: String::new(),
             err_project_creation: String::new(),
-            file_dialog: FileDialog::new(),
+            file_dialog: None,
         }
     }
 }
@@ -32,9 +31,7 @@ impl Default for UiProjectCreator {
 impl UiProjectCreator {
     /// Returns false when the creator should be closed. Takes a `&Context` directly.
     pub fn update_ctx(&mut self, ctx: &eframe::egui::Context) -> bool {
-        // Drive the file picker dialog each frame.
-        self.file_dialog.update(ctx);
-        if let Some(path) = self.file_dialog.take_selected() {
+        if let Some(path) = self.file_dialog.take() {
             self.base_rom_path = path.to_string_lossy().into_owned();
             self.validate_path();
         }
@@ -116,8 +113,7 @@ impl UiProjectCreator {
     }
 
     fn pick_file(&mut self) {
-        self.file_dialog = FileDialog::new();
-        self.file_dialog.select_file();
+        self.file_dialog = rfd::FileDialog::new().pick_file();
     }
 
     /// Called by the welcome screen when the user clicks a recent file.

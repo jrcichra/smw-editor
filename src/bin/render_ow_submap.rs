@@ -9,6 +9,7 @@ const OW_L2_COLS: u32 = 64;
 const OW_L2_ROWS: u32 = 64;
 
 use smw_editor::render_util::{read_color, render_tile};
+use smw_editor::render_util::{tilemap_vram_addr};
 fn main() {
     let args: Vec<String> = env::args().collect();
     let rom_path = args
@@ -287,15 +288,6 @@ fn activate_all_overworld_events(cpu: &mut Cpu) {
     for addr in 0x1F02u32..=0x1F60 {
         cpu.mem.store_u8(addr, 0xFF);
     }
-}
-
-fn tilemap_vram_addr(base: usize, col: u32, row: u32) -> usize {
-    let quadrant = ((row / 32) * 2) + (col / 32);
-    let sub_row = row % 32;
-    let sub_col = col % 32;
-    let quadrant_offset = quadrant * 32 * 32 * 2;
-    let idx = quadrant_offset + ((sub_row * 32 + sub_col) * 2);
-    base + idx as usize
 }
 
 fn render_bg(

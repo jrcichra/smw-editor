@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use egui::*;
 use egui_glow::CallbackFn;
-use inline_tweak::tweak;
 use smwe_math::coordinates::OnCanvas;
 use smwe_render::tile_renderer::TileUniforms;
 use smwe_widgets::{
@@ -64,8 +63,8 @@ impl UiSpriteMapEditor {
 
         ui.strong("Selection preview");
         let px = self.pixels_per_point;
-        let preview_size = tweak!(8.);
-        let zoom = tweak!(8.);
+        let preview_size = 8.;
+        let zoom = 8.;
         let (rect, _response) =
             ui.allocate_exact_size(OnCanvas::splat(preview_size).to_screen(px, zoom).0, Sense::hover());
 
@@ -89,7 +88,7 @@ impl UiSpriteMapEditor {
     fn palette_row_selector(&mut self, ui: &mut Ui) {
         ui.strong("Palette");
         Frame::canvas(ui.style()).show(ui, |ui| {
-            let size = vec2(tweak!(230.), tweak!(115.));
+            let size = vec2(230., 115.);
             let palette_view = PaletteView::new(Arc::clone(&self.palette_renderer), self.gfx_bufs.palette_buf, size)
                 .viewed_rows(ViewedPalettes::SpritesOnly)
                 .selection(SelectionType::Row(&mut self.selected_palette));

@@ -16,7 +16,6 @@ use egui::{
     Widget,
 };
 use egui_glow::{glow::Context, CallbackFn};
-use inline_tweak::tweak;
 use itertools::Itertools;
 use smwe_render::{
     gfx_buffers::GfxBuffers,
@@ -91,7 +90,7 @@ impl<'a> VramView<'a> {
 impl Widget for VramView<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let Self { renderer, gfx_bufs, viewed_tiles, selection, zoom } = self;
-        let scale = tweak!(8.);
+        let scale = 8.;
         let (height, offset) = match viewed_tiles {
             ViewedVramTiles::All => (64., Vec2::ZERO),
             ViewedVramTiles::BackgroundOnly => (32., Vec2::ZERO),
@@ -133,8 +132,8 @@ impl Widget for VramView<'_> {
 
                 ui.painter().rect_filled(
                     selection_rect.translate(hovered_tile * scale * zoom),
-                    CornerRadius::same(tweak!(3.) as u8),
-                    Color32::from_white_alpha(tweak!(100)),
+                    CornerRadius::same(3. as u8),
+                    Color32::from_white_alpha(100),
                 );
 
                 if response.clicked_by(PointerButton::Primary) {
@@ -144,8 +143,8 @@ impl Widget for VramView<'_> {
 
             ui.painter().rect_stroke(
                 selection_rect.translate(vec2(selection.0 as f32, selection.1 as f32) * scale * zoom),
-                CornerRadius::same(tweak!(3.) as u8),
-                Stroke::new(tweak!(2_f32), Color32::from_rgba_premultiplied(200, 100, 30, 100)),
+                CornerRadius::same(3. as u8),
+                Stroke::new(2_f32, Color32::from_rgba_premultiplied(200, 100, 30, 100)),
                 StrokeKind::Outside,
             );
         }

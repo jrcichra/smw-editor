@@ -4,7 +4,7 @@
 //! builds a second toolbar from it: external "scripting buttons" that launch
 //! programs, internal `LM_…` command buttons, and spacers. This module owns
 //! the runtime state (parsed config + tracked child processes) and renders
-//! the strip; the file format itself lives in `smwe_usertoolbar`.
+//! the strip; the file format itself lives in `crate::usertoolbar`.
 //!
 //! LM-faithful behaviors kept here:
 //! - The bar is hidden entirely when the file sets `LM_NO_TOOLBAR`, but
@@ -39,7 +39,7 @@ use std::{
 };
 
 use egui::{Context, Key, KeyboardShortcut, Modifiers, TopBottomPanel, Window};
-use smwe_usertoolbar::{
+use crate::usertoolbar::{
     default_search_paths,
     parse,
     ExternalButton,
@@ -503,7 +503,7 @@ mod tests {
 
     #[test]
     fn key_mapping_covers_fixture_shortcuts() {
-        use smwe_usertoolbar::{KeySpec, Shortcut};
+        use crate::usertoolbar::{KeySpec, Shortcut};
         let s = Shortcut { key: KeySpec::Char('o'), ctrl: true, alt: false, shift: true };
         let egui_sc = shortcut_to_egui(&s).expect("'o' maps");
         assert_eq!(egui_sc.logical_key, Key::O);

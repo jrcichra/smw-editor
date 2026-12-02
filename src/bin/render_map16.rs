@@ -26,7 +26,7 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use ab_glyph::{Font, FontRef, Glyph, Point, PxScale, ScaleFont};
+use ab_glyph::FontRef;
 use image::{Rgb, RgbImage};
 use smwe_emu::{emu::CheckedMem, rom::Rom as EmuRom, Cpu};
 use smwe_rom::{
@@ -37,57 +37,6 @@ use smwe_rom::{
 
 const SANS_CANDIDATES: &[&str] = &["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"];
 const SANS_BOLD_CANDIDATES: &[&str] = &["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"];
-
-fn load_font(candidates: &[&str]) -> anyhow::Result<FontRef<'static>> {
-    for p in candidates {
-        if let Ok(data) = std::fs::read(p) {
-            let leaked: &'static [u8] = Box::leak(data.into_boxed_slice());
-            return FontRef::try_from_slice(leaked).map_err(|e| anyhow::anyhow!("{p}: {e}"));
-        }
-    }
-    anyhow::bail!("no font file found; tried {candidates:?}")
-}
-
-fn draw_text(img: &mut RgbImage, font: &FontRef, text: &str, x: i32, y: i32, px: f32, color: Rgb<u8>) {
-    let scaled = font.as_scaled(PxScale::from(px));
-    let mut caret_x = x as f32;
-    let baseline = y as f32 + scaled.ascent();
-    let mut prev = None;
-    for ch in text.chars() {
-        let id = font.glyph_id(ch);
-        if let Some(p) = prev {
-            caret_x += scaled.kern(p, id);
-        }
-        let glyph = Glyph { id, scale: PxScale::from(px), position: Point { x: caret_x, y: baseline } };
-        if let Some(o) = scaled.outline_glyph(glyph) {
-            let bb = o.px_bounds();
-            o.draw(|gx, gy, v| {
-                let px_x = bb.min.x as i32 + gx as i32;
-                let px_y = bb.min.y as i32 + gy as i32;
-                if px_x >= 0 && px_y >= 0 {
-                    let (px_x, px_y) = (px_x as u32, px_y as u32);
-                    if px_x < img.width() && px_y < img.height() {
-                        let d = img.get_pixel(px_x, px_y).0;
-                        let s = color.0;
-                        let a = (v * 255.0) as u16;
-                        let inv = 255 - a;
-                        img.put_pixel(
-                            px_x,
-                            px_y,
-                            Rgb([
-                                ((s[0] as u16 * a + d[0] as u16 * inv) / 255) as u8,
-                                ((s[1] as u16 * a + d[1] as u16 * inv) / 255) as u8,
-                                ((s[2] as u16 * a + d[2] as u16 * inv) / 255) as u8,
-                            ]),
-                        );
-                    }
-                }
-            });
-        }
-        caret_x += scaled.h_advance(id);
-        prev = Some(id);
-    }
-}
 
 /// Verbatim copy of the editor tile picker's sub-tile renderer
 /// (`src/ui/editor_prototypes/level_editor/tile_picker.rs::render_sub_tile`):
@@ -186,6 +135,7 @@ fn render_block(
 }
 
 use smw_editor::render_util::{fill_rect, rect_border};
+use smw_editor::render_util::{draw_text, load_font};
 
 struct Ctx<'a> {
     img:   RgbImage,
