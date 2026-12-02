@@ -2,7 +2,6 @@ use std::sync::{Arc, Mutex};
 
 use egui::*;
 use egui_glow::{glow::Buffer, CallbackFn};
-use inline_tweak::tweak;
 use smwe_render::palette_renderer::{PaletteRenderer, PaletteUniforms};
 
 #[derive(Debug)]
@@ -78,7 +77,7 @@ impl Widget for PaletteView<'_> {
                     ui.painter().rect_filled(
                         highlight_rect,
                         CornerRadius::ZERO,
-                        Color32::from_white_alpha(tweak!(100)),
+                        Color32::from_white_alpha(100),
                     );
 
                     if response.clicked_by(PointerButton::Primary) && (*col != hovered_col || *row != hovered_row) {
@@ -110,7 +109,7 @@ impl Widget for PaletteView<'_> {
                     ui.painter().rect_filled(
                         highlight_rect,
                         CornerRadius::ZERO,
-                        Color32::from_white_alpha(tweak!(100)),
+                        Color32::from_white_alpha(100),
                     );
 
                     if response.clicked_by(PointerButton::Primary) && *row != hovered_row as _ {

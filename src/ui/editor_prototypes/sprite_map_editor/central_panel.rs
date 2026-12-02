@@ -4,7 +4,6 @@ use duplicate::duplicate;
 use egui::*;
 use egui_glow::CallbackFn;
 use egui_phosphor::regular as icons;
-use inline_tweak::tweak;
 use smwe_math::coordinates::*;
 use smwe_render::tile_renderer::TileUniforms;
 use smwe_widgets::value_switcher::{ValueSwitcher, ValueSwitcherButtons};
@@ -95,7 +94,7 @@ impl UiSpriteMapEditor {
                 ]
                 {
                     let button = if matches!(self.editing_mode, mode_pattern) {
-                        Button::new(icon).fill(Color32::from_rgb(tweak!(200), tweak!(30), tweak!(70)))
+                        Button::new(icon).fill(Color32::from_rgb(200, 30, 70))
                     } else {
                         Button::new(icon)
                     };
@@ -160,7 +159,7 @@ impl UiSpriteMapEditor {
         // Grid
         if self.always_show_grid || ui.input(|i| i.modifiers.shift_only()) {
             let spacing = self.zoom * self.tile_size_px / self.pixels_per_point;
-            let stroke = Stroke::new(1_f32, Color32::from_white_alpha(tweak!(70)));
+            let stroke = Stroke::new(1_f32, Color32::from_white_alpha(70));
             for cell in 0..33 {
                 let position = cell as f32 * spacing;
                 ui.painter().hline(canvas_rect.min.x..=canvas_rect.max.x, canvas_rect.min.y + position, stroke);

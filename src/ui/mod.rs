@@ -23,7 +23,6 @@ use anyhow::Context as _;
 use eframe::{CreationContext, Frame};
 use egui::*;
 use egui_dock::{DockArea, DockState, Style as DockStyle};
-use egui_file_dialog::FileDialog;
 use egui_phosphor::Variant;
 use smwe_rom::{
     level_deletion::{delete_levels, level_modified_vs, GAMEPLAY_CRITICAL_LEVELS},
@@ -60,13 +59,13 @@ pub struct UiMainWindow {
     /// Set when a Save error needs to be shown.
     save_error:                  Option<String>,
     /// In-egui file dialog for Open ROM.
-    open_dialog:                 FileDialog,
+    open_dialog:                 Option<PathBuf>,
     /// In-egui file dialog for Save As.
-    save_as_dialog:              FileDialog,
+    save_as_dialog:              Option<PathBuf>,
     /// In-egui file dialog for BPS patch export.
-    bps_export_dialog:           FileDialog,
+    bps_export_dialog:           Option<PathBuf>,
     /// In-egui file dialog for IPS patch export.
-    ips_export_dialog:           FileDialog,
+    ips_export_dialog:           Option<PathBuf>,
     /// Expand-ROM dialog (File > Expand ROM...).
     show_expand_dialog:          bool,
     /// Selected expansion target size in bytes.
@@ -74,7 +73,7 @@ pub struct UiMainWindow {
     /// Status line shown in the Expand-ROM dialog.
     expand_status:               Option<String>,
     /// In-egui file dialog for single-level PNG export (File > Export Level to PNG...).
-    png_export_dialog:           FileDialog,
+    png_export_dialog:           Option<PathBuf>,
     /// Translevel chosen for the pending single-level PNG export.
     png_export_level:            Option<u16>,
     /// Status line for the last single-level PNG export.
@@ -82,7 +81,7 @@ pub struct UiMainWindow {
     /// Batch level-export dialog (File > Levels > Export Multiple Levels to Image Files...).
     show_batch_export_dialog:    bool,
     /// In-egui directory picker for the batch export output folder.
-    batch_export_dir_dialog:     FileDialog,
+    batch_export_dir_dialog:     Option<PathBuf>,
     /// Hex strings for the batch export range (inclusive), e.g. "000"–"1FF".
     batch_from:                  String,
     batch_to:                    String,
@@ -126,7 +125,7 @@ pub struct UiMainWindow {
     /// Status line shown in the copy-overworld dialog.
     copy_ow_status:              Option<String>,
     /// In-egui file dialog for picking the copy-overworld destination ROM.
-    copy_ow_dest_dialog:         FileDialog,
+    copy_ow_dest_dialog:         Option<PathBuf>,
     /// Exit-scan dialog (Tools > Scan for Undefined Exits..., LM v1.50/v1.60
     /// parity). The scan runs on a worker thread; this owns its state.
     show_exit_scan_dialog:       bool,
@@ -141,7 +140,7 @@ pub struct UiMainWindow {
     /// Restore points + original-ROM reference copy (Restore menu, LM v1.80).
     restore_manager:             RestoreManager,
     /// In-egui file dialog for Apply IPS Patch.
-    ips_apply_dialog:            FileDialog,
+    ips_apply_dialog:            Option<PathBuf>,
     /// "Create Restore Point" dialog state.
     show_restore_dialog:         bool,
     /// Name typed into the "Create Restore Point" dialog.
@@ -238,18 +237,18 @@ impl UiMainWindow {
             dock_state: DockState::new(vec![]),
             rom_path: None,
             save_error: None,
-            open_dialog: FileDialog::new(),
-            save_as_dialog: FileDialog::new(),
-            bps_export_dialog: FileDialog::new(),
-            ips_export_dialog: FileDialog::new(),
+            open_dialog: None,
+            save_as_dialog: None,
+            bps_export_dialog: None,
+            ips_export_dialog: None,
             show_expand_dialog: false,
             expand_target: 0,
             expand_status: None,
-            png_export_dialog: FileDialog::new(),
+            png_export_dialog: None,
             png_export_level: None,
             png_export_status: None,
             show_batch_export_dialog: false,
-            batch_export_dir_dialog: FileDialog::new(),
+            batch_export_dir_dialog: None,
             batch_from: "000".to_string(),
             batch_to: "1FF".to_string(),
             batch_out_dir: None,
@@ -271,7 +270,7 @@ impl UiMainWindow {
             show_copy_ow_dialog: false,
             copy_ow_dest: None,
             copy_ow_status: None,
-            copy_ow_dest_dialog: FileDialog::new(),
+            copy_ow_dest_dialog: None,
             show_exit_scan_dialog: false,
             exit_scan: exit_scan_dialog::ExitScanUi::new(),
             show_resource_scan_dialog: false,
@@ -286,7 +285,7 @@ impl UiMainWindow {
                 manager.incremental_new_points = options.restore_incremental_points;
                 manager
             },
-            ips_apply_dialog: FileDialog::new(),
+            ips_apply_dialog: None,
             show_restore_dialog: false,
             restore_point_name: String::new(),
             pending_revert: None,
@@ -365,20 +364,19 @@ impl eframe::App for UiMainWindow {
         self.show_save_as_dialog(ctx);
 
         // BPS export dialog.
-        self.show_bps_export_dialog(ctx, rom.as_ref());
+        self.show_bps_export_dialog(rom.as_ref());
 
         // IPS export dialog.
-        self.show_ips_export_dialog(ctx, rom.as_ref());
+        self.show_ips_export_dialog(rom.as_ref());
 
         // Single-level PNG export dialog (File > Export Level to PNG...).
-        self.show_png_export_dialog(ctx);
+        self.show_png_export_dialog();
 
         // Batch level-export dialog (File > Levels > Export Multiple Levels to Image Files...).
         if self.show_batch_export_dialog {
             self.batch_export_window(ctx);
         }
-        self.batch_export_dir_dialog.update(ctx);
-        if let Some(dir) = self.batch_export_dir_dialog.take_picked() {
+        if let Some(dir) = self.batch_export_dir_dialog.take() {
             self.batch_out_dir = Some(dir);
             self.batch_status = None;
         }
@@ -395,9 +393,7 @@ impl eframe::App for UiMainWindow {
             self.share_data_window(ctx);
         }
         // Copy-overworld destination picker + confirm dialog
-        // (File > Copy Overworld to Another ROM..., LM v3.40 parity).
-        self.copy_ow_dest_dialog.update(ctx);
-        if let Some(path) = self.copy_ow_dest_dialog.take_picked() {
+        if let Some(path) = self.copy_ow_dest_dialog.take() {
             self.copy_ow_dest = Some(path);
             self.copy_ow_status = None;
             self.show_copy_ow_dialog = true;
@@ -561,8 +557,7 @@ impl eframe::App for UiMainWindow {
                 let mut open_requested = false;
                 let chosen = welcome::draw_welcome(ui, &mut open_requested);
                 if open_requested {
-                    self.open_dialog = FileDialog::new();
-                    self.open_dialog.pick_file();
+                    self.open_dialog = rfd::FileDialog::new().pick_file();
                 }
                 if let Some(path) = chosen {
                     self.load_rom_from_path(ctx, path);
@@ -626,8 +621,7 @@ impl UiMainWindow {
     }
 
     fn show_open_dialog(&mut self, ctx: &Context) {
-        self.open_dialog.update(ctx);
-        if let Some(path) = self.open_dialog.take_picked() {
+        if let Some(path) = self.open_dialog.take() {
             self.load_rom_from_path(ctx, path);
         }
     }
@@ -780,8 +774,7 @@ impl UiMainWindow {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "output.smc".to_string());
 
-        self.save_as_dialog = FileDialog::new().initial_directory(initial_dir).default_file_name(&initial_name);
-        self.save_as_dialog.save_file();
+        self.save_as_dialog = rfd::FileDialog::new().set_directory(initial_dir).set_file_name(&initial_name).save_file();
     }
 
     fn export_bps_patch(&mut self) {
@@ -798,8 +791,7 @@ impl UiMainWindow {
             .map(|n| format!("{}.bps", n.to_string_lossy()))
             .unwrap_or_else(|| "output.bps".to_string());
 
-        self.bps_export_dialog = FileDialog::new().initial_directory(initial_dir).default_file_name(&initial_name);
-        self.bps_export_dialog.save_file();
+        self.bps_export_dialog = rfd::FileDialog::new().set_directory(initial_dir).set_file_name(&initial_name).save_file();
     }
 
     fn export_ips_patch(&mut self) {
@@ -816,13 +808,11 @@ impl UiMainWindow {
             .map(|n| format!("{}.ips", n.to_string_lossy()))
             .unwrap_or_else(|| "output.ips".to_string());
 
-        self.ips_export_dialog = FileDialog::new().initial_directory(initial_dir).default_file_name(&initial_name);
-        self.ips_export_dialog.save_file();
+        self.ips_export_dialog = rfd::FileDialog::new().set_directory(initial_dir).set_file_name(&initial_name).save_file();
     }
 
     fn show_save_as_dialog(&mut self, ctx: &Context) {
-        self.save_as_dialog.update(ctx);
-        if let Some(dest) = self.save_as_dialog.take_picked() {
+        if let Some(dest) = self.save_as_dialog.take() {
             // LM v1.91 "Check Object Placement on Save" applies to Save As
             // too; the picked destination rides along in the deferred save.
             if !self.placement_check_passes(DeferredSave::SaveAs(dest.clone())) {
@@ -849,9 +839,8 @@ impl UiMainWindow {
         }
     }
 
-    fn show_bps_export_dialog(&mut self, ctx: &Context, rom: Option<&Arc<SmwRom>>) {
-        self.bps_export_dialog.update(ctx);
-        if let Some(patch_dest) = self.bps_export_dialog.take_picked() {
+    fn show_bps_export_dialog(&mut self, rom: Option<&Arc<SmwRom>>) {
+        if let Some(patch_dest) = self.bps_export_dialog.take() {
             let Some(rom) = rom else {
                 self.save_error = Some("No ROM loaded.".into());
                 return;
@@ -894,9 +883,8 @@ impl UiMainWindow {
         Ok(())
     }
 
-    fn show_ips_export_dialog(&mut self, ctx: &Context, rom: Option<&Arc<SmwRom>>) {
-        self.ips_export_dialog.update(ctx);
-        if let Some(patch_dest) = self.ips_export_dialog.take_picked() {
+    fn show_ips_export_dialog(&mut self, rom: Option<&Arc<SmwRom>>) {
+        if let Some(patch_dest) = self.ips_export_dialog.take() {
             // LM v1.80 warns when the patch lands next to the ROM.
             let same_dir =
                 self.rom_path.as_ref().and_then(|r| r.parent()).zip(patch_dest.parent()).is_some_and(|(a, b)| a == b);
@@ -1016,14 +1004,11 @@ impl UiMainWindow {
         let initial_dir = self.rom_path.as_ref().and_then(|p| p.parent()).map(|d| d.to_path_buf()).unwrap_or_default();
         self.png_export_level = Some(level);
         self.png_export_status = None;
-        self.png_export_dialog =
-            FileDialog::new().initial_directory(initial_dir).default_file_name(&level_export_filename(level));
-        self.png_export_dialog.save_file();
+        self.png_export_dialog = rfd::FileDialog::new().set_directory(initial_dir).set_file_name(&level_export_filename(level)).save_file();
     }
 
-    fn show_png_export_dialog(&mut self, ctx: &Context) {
-        self.png_export_dialog.update(ctx);
-        let Some(png_dest) = self.png_export_dialog.take_picked() else {
+    fn show_png_export_dialog(&mut self) {
+        let Some(png_dest) = self.png_export_dialog.take() else {
             return;
         };
         let Some(level) = self.png_export_level else {
@@ -1091,8 +1076,7 @@ impl UiMainWindow {
                                 self.rom_path.as_ref().and_then(|p| p.parent()).map(|d| d.to_path_buf())
                             })
                             .unwrap_or_default();
-                        self.batch_export_dir_dialog = FileDialog::new().initial_directory(initial);
-                        self.batch_export_dir_dialog.pick_directory();
+                        self.batch_export_dir_dialog = rfd::FileDialog::new().set_directory(initial).pick_folder();
                     }
                 });
                 ui.separator();
@@ -1749,16 +1733,13 @@ impl UiMainWindow {
             .and_then(|p| p.parent())
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| PathBuf::from("."));
-        self.ips_apply_dialog =
-            FileDialog::new().initial_directory(initial_dir).add_file_filter_extensions("IPS patches", vec!["ips"]);
-        self.ips_apply_dialog.pick_file();
+        self.ips_apply_dialog = rfd::FileDialog::new().set_directory(initial_dir).add_filter("IPS patches", &["ips"]).pick_file();
     }
 
     /// File-dialog pump for Apply IPS; on pick, apply the patch in-memory and
     /// stage the confirmation dialog.
     fn show_ips_apply_dialog(&mut self, ctx: &Context) {
-        self.ips_apply_dialog.update(ctx);
-        if let Some(patch_path) = self.ips_apply_dialog.take_picked() {
+        if let Some(patch_path) = self.ips_apply_dialog.take() {
             match self.preview_ips_apply(&patch_path) {
                 Ok(pending) => self.pending_ips_apply = Some(pending),
                 Err(e) => self.save_error = Some(format!("Could not read IPS patch: {e:#}")),
@@ -1896,8 +1877,7 @@ impl UiMainWindow {
                 // ── File ──
                 ui.menu_button("File", |ui| {
                     if ui.button("Open ROM...").clicked() {
-                        self.open_dialog = FileDialog::new();
-                        self.open_dialog.pick_file();
+                        self.open_dialog = rfd::FileDialog::new().pick_file();
                         ui.close_menu();
                     }
                     ui.add_enabled_ui(has_rom, |ui| {
@@ -1939,8 +1919,7 @@ impl UiMainWindow {
                                 .and_then(|p| p.parent())
                                 .map(|p| p.to_path_buf())
                                 .unwrap_or_else(|| PathBuf::from("."));
-                            self.copy_ow_dest_dialog = FileDialog::new().initial_directory(initial_dir);
-                            self.copy_ow_dest_dialog.pick_file();
+                            self.copy_ow_dest_dialog = rfd::FileDialog::new().set_directory(initial_dir).pick_file();
                             ui.close_menu();
                         }
                         ui.separator();

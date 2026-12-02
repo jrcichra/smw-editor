@@ -2485,17 +2485,6 @@ impl UiLevelEditor {
         }
     }
 
-    #[allow(dead_code)]
-    fn upload_gfx_palette(&self) {
-        let level_idx = self.level_num as usize;
-        if level_idx >= self.rom.levels.len() {
-            return;
-        }
-        let renderer = self.level_renderer.lock().expect("Cannot lock level_renderer");
-        renderer.upload_palette(&self.gl, &self.cpu.mem.cgram);
-        renderer.upload_gfx(&self.gl, &self.cpu.mem.vram);
-    }
-
     pub(super) fn rebuild_sprite_tiles(&mut self) {
         let level_idx = self.level_num as usize;
         if level_idx >= self.rom.levels.len() {

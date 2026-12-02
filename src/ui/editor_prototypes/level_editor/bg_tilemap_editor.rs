@@ -508,27 +508,14 @@ impl UiLevelEditor {
 
     /// Lunar Magic's "Copy Background Image": copy the WYSIWYG canvas to the
     /// system clipboard as a 512x432 image.
-    fn bg_copy_image(&mut self) {
+    fn bg_copy_image(&mut self, ctx: &Context) {
         let tiles = match &self.layer2_background {
             Some(bg) => bg.read(|l| l.tile_ids.clone()),
             None => return,
         };
         let pixels = self.bg_render_pixels(&tiles);
-        let result = arboard::Clipboard::new().and_then(|mut cb| {
-            cb.set_image(arboard::ImageData {
-                width:  CANVAS_W as usize,
-                height: CANVAS_H as usize,
-                bytes:  pixels.into(),
-            })
-        });
-        match result {
-            Ok(()) => {
-                self.bg_status = Some("Background image copied to clipboard (512x432).".to_string());
-            }
-            Err(e) => {
-                self.bg_status = Some(format!("Could not copy image to clipboard: {e}"));
-            }
-        }
+        ctx.copy_image(egui::ColorImage::from_rgba_unmultiplied([CANVAS_W as usize, CANVAS_H as usize], &pixels));
+        self.bg_status = Some("Background image copied to clipboard (512x432).".to_string());
     }
 }
 
@@ -925,7 +912,7 @@ impl UiLevelEditor {
             self.bg_remap_tiles();
         }
         if ui.button("Copy Background Image").clicked() {
-            self.bg_copy_image();
+            self.bg_copy_image(ui.ctx());
         }
         if ui.button("Add Offset to Background Tiles…").clicked() {
             self.bg_offset_open = true;

@@ -427,7 +427,6 @@ pub(super) enum OwSpriteRef {
 
 pub struct UiWorldEditor {
     gl:       Arc<glow::Context>,
-    #[allow(dead_code)]
     rom:      Arc<SmwRom>,
     cpu:      Cpu,
     renderer: Arc<Mutex<OverworldRenderer>>,

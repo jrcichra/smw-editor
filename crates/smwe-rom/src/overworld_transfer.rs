@@ -438,10 +438,10 @@ fn transfer_level_names(
     src: &[u8], src_header: usize, dst: &mut [u8], dst_header: usize, push: &mut impl FnMut(&'static str, String),
 ) -> anyhow::Result<()> {
     let patched = level_names::is_patch_applied(src, src_header);
-    let names = level_names::decode_all(src, src_header, patched)
+    let names = level_names::decode_all(src, src_header, patched, true)
         .ok_or_else(|| anyhow::anyhow!("could not decode source level names"))?;
     let encoded =
-        level_names::encode_names(&names).map_err(|e| anyhow::anyhow!("could not encode level names: {e}"))?;
+        level_names::encode_names(&names, true).map_err(|e| anyhow::anyhow!("could not encode level names: {e}"))?;
     level_names::apply_to_rom(dst, dst_header, &encoded)
         .map_err(|e| anyhow::anyhow!("could not write level names to destination: {e}"))?;
     push("Level names", format!("{} names", names.len()));
@@ -882,11 +882,11 @@ mod tests {
         // Level names.
         {
             let mut names =
-                level_names::decode_all(&src, header_offset, level_names::is_patch_applied(&src, header_offset))
+                level_names::decode_all(&src, header_offset, level_names::is_patch_applied(&src, header_offset), true)
                     .expect("decode names");
             assert_eq!(names.len(), LEVEL_NAMES_COUNT);
             names[0] = "TRANSFER TEST".to_string();
-            let enc = level_names::encode_names(&names).unwrap();
+            let enc = level_names::encode_names(&names, true).unwrap();
             level_names::apply_to_rom(&mut src, header_offset, &enc).unwrap();
         }
         // Start positions.
@@ -955,7 +955,7 @@ mod tests {
         let music = SubmapMusic::parse(out, header_offset).unwrap();
         assert_eq!(music.tracks[0], 5);
         let names =
-            level_names::decode_all(out, header_offset, level_names::is_patch_applied(out, header_offset)).unwrap();
+            level_names::decode_all(out, header_offset, level_names::is_patch_applied(out, header_offset), true).unwrap();
         assert_eq!(names[0].trim_end(), "TRANSFER TEST");
         let pos = OverworldStartPositions::parse(out, header_offset).unwrap();
         assert_eq!(pos.mario.tile_x, 0x1234);

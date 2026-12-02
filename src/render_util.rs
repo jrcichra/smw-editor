@@ -3,8 +3,60 @@
 //! These were copy-pasted across a dozen binaries; the bodies here are the
 //! canonical versions extracted verbatim so behavior is identical.
 
+use ab_glyph::{Font, FontRef, Glyph, Point, PxScale, ScaleFont};
 use image::{Rgb, RgbImage};
 use smwe_emu::Cpu;
+
+// ── fonts ──────────────────────────────────────────────────────────────
+
+/// Load the first font file in `candidates` that exists (leaked for `'static`).
+pub fn load_font(candidates: &[&str]) -> anyhow::Result<FontRef<'static>> {
+    for p in candidates {
+        if let Ok(data) = std::fs::read(p) {
+            let leaked: &'static [u8] = Box::leak(data.into_boxed_slice());
+            return FontRef::try_from_slice(leaked).map_err(|e| anyhow::anyhow!("{p}: {e}"));
+        }
+    }
+    anyhow::bail!("no font file found; tried {candidates:?}")
+}
+
+/// Alpha-blended text with its top-left at (`x`, `y`); returns the advance width in px.
+pub fn draw_text(img: &mut RgbImage, font: &FontRef, text: &str, x: i32, y: i32, px: f32, color: Rgb<u8>) -> i32 {
+    let scaled = font.as_scaled(PxScale::from(px));
+    let mut caret_x = x as f32;
+    let baseline = y as f32 + scaled.ascent();
+    let mut prev = None;
+    for ch in text.chars() {
+        let id = font.glyph_id(ch);
+        if let Some(p) = prev {
+            caret_x += scaled.kern(p, id);
+        }
+        let glyph = Glyph { id, scale: PxScale::from(px), position: Point { x: caret_x, y: baseline } };
+        if let Some(o) = scaled.outline_glyph(glyph) {
+            let bb = o.px_bounds();
+            o.draw(|gx, gy, v| {
+                let (px_x, px_y) = (bb.min.x as i32 + gx as i32, bb.min.y as i32 + gy as i32);
+                if px_x >= 0 && px_y >= 0 && (px_x as u32) < img.width() && (px_y as u32) < img.height() {
+                    let d = img.get_pixel(px_x as u32, px_y as u32).0;
+                    let a = (v * 255.0) as u16;
+                    let mix = |s: u8, d: u8| ((s as u16 * a + d as u16 * (255 - a)) / 255) as u8;
+                    img.put_pixel(px_x as u32, px_y as u32, Rgb([mix(color[0], d[0]), mix(color[1], d[1]), mix(color[2], d[2])]));
+                }
+            });
+        }
+        caret_x += scaled.h_advance(id);
+        prev = Some(id);
+    }
+    (caret_x - x as f32) as i32
+}
+
+// ── SNES helpers ─────────────────────────────────────────────────────────────
+
+/// VRAM byte address of tile (`col`, `row`) in a 64x64 BG tilemap made of four 32x32 screens.
+pub fn tilemap_vram_addr(base: usize, col: u32, row: u32) -> usize {
+    let quadrant = ((row / 32) * 2) + (col / 32);
+    base + (quadrant as usize * 1024 + (row % 32) as usize * 32 + (col % 32) as usize) * 2
+}
 
 // ── RgbImage drawing ─────────────────────────────────────────────────────────
 
@@ -23,60 +75,6 @@ pub fn rect_border(img: &mut RgbImage, x: u32, y: u32, w: u32, h: u32, c: Rgb<u8
     fill_rect(img, x, y + h - 1, w, 1, c);
     fill_rect(img, x, y, 1, h, c);
     fill_rect(img, x + w - 1, y, 1, h, c);
-}
-
-// ── raw RGB-buffer drawing (alpha-blended) ───────────────────────────────────
-
-/// Alpha-blend one RGBA pixel into a raw RGB buffer.
-pub fn blend(buf: &mut [u8], idx: usize, rgba: [u8; 4]) {
-    let a = rgba[3] as u32;
-    for c in 0..3 {
-        let dst = buf[idx + c] as u32;
-        buf[idx + c] = ((dst * (255 - a) + rgba[c] as u32 * a) / 255) as u8;
-    }
-}
-
-/// Fill a rectangle in a raw RGB buffer (`stride` = row width in px), alpha-blended.
-pub fn fill_rect_raw(buf: &mut [u8], stride: u32, x: u32, y: u32, w: u32, h: u32, rgba: [u8; 4]) {
-    for yy in y..y + h {
-        for xx in x..x + w {
-            let idx = ((yy * stride + xx) * 3) as usize;
-            if idx + 2 < buf.len() {
-                blend(buf, idx, rgba);
-            }
-        }
-    }
-}
-
-/// Stroke a rectangle outline in a raw RGB buffer, `t` px thick.
-pub fn stroke_rect(buf: &mut [u8], stride: u32, x: u32, y: u32, w: u32, h: u32, rgb: [u8; 3], t: u32) {
-    let c = [rgb[0], rgb[1], rgb[2], 255];
-    for i in 0..t {
-        hline(buf, stride, x, y + i, w, c);
-        hline(buf, stride, x, y + h - 1 - i, w, c);
-        vline(buf, stride, x + i, y, h, c);
-        vline(buf, stride, x + w - 1 - i, y, h, c);
-    }
-}
-
-/// Horizontal line in a raw RGB buffer, alpha-blended.
-pub fn hline(buf: &mut [u8], stride: u32, x: u32, y: u32, w: u32, rgba: [u8; 4]) {
-    for xx in x..x + w {
-        let idx = ((y * stride + xx) * 3) as usize;
-        if idx + 2 < buf.len() {
-            blend(buf, idx, rgba);
-        }
-    }
-}
-
-/// Vertical line in a raw RGB buffer, alpha-blended.
-pub fn vline(buf: &mut [u8], stride: u32, x: u32, y: u32, h: u32, rgba: [u8; 4]) {
-    for yy in y..y + h {
-        let idx = ((yy * stride + x) * 3) as usize;
-        if idx + 2 < buf.len() {
-            blend(buf, idx, rgba);
-        }
-    }
 }
 
 // ── level rendering (from the composed VRAM tilemaps) ────────────────────────
