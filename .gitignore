@@ -20,9 +20,13 @@ ROM
 log
 debug
 
-# Roms
+# Roms (incl. encrypted/backup variants like smw.smc.enc) — never commit these
 *.smc
+*.smc.*
 *.sfc
+*.sfc.*
+*.swc
+*.fig
 
 # Claude Code local state (worktrees, settings, etc.)
 .claude/
