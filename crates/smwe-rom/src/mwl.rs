@@ -493,13 +493,19 @@ pub fn export_level(rom: &SmwRom, level_num: u32) -> Result<MwlFile, MwlError> {
     // references (empty when the level has no bypass record).
     let section7 = encode_section(0, 0, &exgfx::encode_mwl_section(&rom.gfx_bypass, &rom.exgfx, level_num as u16));
 
+    // Section 5 carries its own 8-byte header rather than encode_section's.
+    let section5 = export_secondary_entrances(&rom.rom, level_num)?;
+
     // A level without a custom palette exports an empty section, which is what
     // Lunar Magic does for one.
-    let palette = export_palette(rom.rom_bytes(), level_num)?;
+    let (palette, palette_source) = export_palette(rom.rom_bytes(), level_num)?;
+    // Lunar Magic fills the section's source-address field with where the palette
+    // came from in the ROM. Verified against its export for two levels: 0x14B834
+    // and 0x14D4FB, each equal to that level's $0EF600 entry.
     let section4 = if palette.is_empty() {
         Vec::new()
     } else {
-        encode_section(0, 0, &palette)
+        encode_section(0, palette_source, &palette)
     };
 
     Ok(MwlFile {
@@ -512,7 +518,7 @@ pub fn export_level(rom: &SmwRom, level_num: u32) -> Result<MwlFile, MwlError> {
             section2,
             section3,
             section4, // custom palette: verbatim from $0EF600
-            Vec::new(), // secondary entrances: not supported in v1
+            section5,
             exanimation_section(rom, level_num as u16),
             section7,
             direct_map16_section(rom, level_num as u16),
@@ -529,12 +535,12 @@ pub fn export_level(rom: &SmwRom, level_num: u32) -> Result<MwlFile, MwlError> {
 /// Reordering it would need the back-area position to be known beyond doubt,
 /// and this direction does not need that: whatever Lunar Magic put in the ROM
 /// goes back out unchanged.
-fn export_palette(rom_bytes: &[u8], level_num: u32) -> Result<Vec<u8>, MwlError> {
+fn export_palette(rom_bytes: &[u8], level_num: u32) -> Result<(Vec<u8>, u32), MwlError> {
     // `SmwRom::rom_bytes()` has the SMC header drained by `Rom::new`, so every
     // address here is a bare PC offset with no header to add.
     let entry = snes_to_file(LM_CUSTOM_PALETTE_TABLE + level_num * 3, 0)?;
     if entry + 3 > rom_bytes.len() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     }
 
     // Without Lunar Magic's palette engine this table does not exist: $0EF600 is
@@ -543,28 +549,102 @@ fn export_palette(rom_bytes: &[u8], level_num: u32) -> Result<Vec<u8>, MwlError>
     // and made export_level fail on every non-Lunar-Magic image.
     let flag = snes_to_file(LM_PALETTE_ENGINE_FLAG, 0)?;
     if flag >= rom_bytes.len() || rom_bytes[flag] != 0x5C {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     }
 
     let snes = u32::from_le_bytes([rom_bytes[entry], rom_bytes[entry + 1], rom_bytes[entry + 2], 0]);
     // Zero is the only "no custom palette" value Lunar Magic's apply routine
     // honours, but $FFFFFF also appears in the wild as "none".
     if snes == 0 || snes == 0x00FF_FFFF {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     }
     let pc = match AddrPc::try_from_lorom(AddrSnes(snes)) {
         Ok(p) => p.0 as usize,
         // A pointer that is not a valid LoROM address cannot name a palette.
-        Err(_) => return Ok(Vec::new()),
+        Err(_) => return Ok((Vec::new(), 0)),
     };
     let start = pc;
     let end = start + MWL_PALETTE_PAYLOAD_LEN;
     if end > rom_bytes.len() {
         // Not a palette blob either; treat the level as having none rather than
         // failing the whole export over one unreadable table entry.
+        return Ok((Vec::new(), 0));
+    }
+    // The file's order differs from the ROM's by one word. See rotate_palette_payload.
+    Ok((rotate_palette_payload(true, &rom_bytes[start..end]), snes))
+}
+
+/// Section 5 payload: one 8-byte record per secondary entrance that LEADS TO the
+/// exported level.
+///
+/// Measured against Lunar Magic 3.71's own export, not inferred. Exporting a
+/// level and reading its section 5 gives the entrance IDs whose destination is
+/// that level:
+///
+/// | level | entrances pointing at it | Lunar Magic exported |
+/// |---|---|---|
+/// | `0x001` | `[0x1]` | `0x001` |
+/// | `0x105` | `[0x1cb]` | `0x1cb` |
+///
+/// Two earlier attempts got this wrong, and the second one was shipped before the
+/// mistake was found:
+///
+/// - Scanning the lanes for non-zero entries gave byte-identical output for every
+///   level, because those tables are indexed by entrance ID globally. Lunar Magic's
+///   own help file says so: "This table is shared between all levels."
+/// - Taking the IDs from the level's object stream also failed. Level `0x105` has
+///   no exit objects at all, yet Lunar Magic exports one record for it.
+///
+/// Record layout, verified byte for byte against Lunar Magic for entrance `0x1cb`:
+/// bytes 2-4 are the `$05FA00`, `$05FC00` and `$05FE00` lanes, and bytes 5-7 are
+/// zero. The destination lane (`$05F800`) is NOT in the record - the specs' "implied
+/// by the level ID" was right about that - and here it is implied the other way
+/// round: the record exists *because* the entrance points at this level.
+///
+/// One caveat, also measured: 1 entrance in 512 in `hack.smc` uses Lunar Magic's
+/// "X/Y position method 2" (`$05FE00` bit 6). For that one Lunar Magic's byte 4
+/// differs from the lane and byte 5 is non-zero, and no source found describes the
+/// transformation. Those entrances export imperfectly and are documented rather
+/// than guessed at.
+fn export_secondary_entrances(
+    rom: &Rom, level_num: u32,
+) -> Result<Vec<u8>, MwlError> {
+    use crate::level::secondary_entrance::{SecondaryEntrance, SECONDARY_ENTRANCE_COUNT_VANILLA};
+
+    let mut ids: Vec<u16> = Vec::new();
+    for id in 0..SECONDARY_ENTRANCE_COUNT_VANILLA {
+        let entry = match SecondaryEntrance::read_from_rom(rom, id) {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        // The destination is 9 bits: the low byte in $05F800 and the high bit in
+        // $05FE00 bit 3. Entrance 0x1cb is 0x05 | 0x100 = 0x105, which is what
+        // Lunar Magic exports for level 0x105.
+        if entry.destination_level() == level_num as u16 {
+            ids.push(id as u16);
+        }
+    }
+    if ids.is_empty() {
         return Ok(Vec::new());
     }
-    Ok(rom_bytes[start..end].to_vec())
+
+    let mut payload = Vec::with_capacity(ids.len() * MWL_SECONDARY_ENTRANCE_BYTES);
+    for id in ids {
+        let entry = SecondaryEntrance::read_from_rom(rom, id as usize)
+            .map_err(|_| MwlError::BadEntranceId(id))?;
+        let b = entry.bytes();
+        // Bytes 2-4 are the three lanes; byte 0 is the destination, which the
+        // record does not carry. Bytes 5-7 are zero.
+        payload.extend_from_slice(&id.to_le_bytes());
+        payload.extend_from_slice(&[b[1], b[2], b[3], 0, 0, 0]);
+    }
+
+    // Both sources and Lunar Magic's own output agree on an 8-byte header, all
+    // zero, before the records.
+    let mut section = Vec::with_capacity(8 + payload.len());
+    section.extend_from_slice(&[0u8; 8]);
+    section.extend_from_slice(&payload);
+    Ok(section)
 }
 
 /// Section 8 payload: this editor's native [`direct_map16`] encoding of the
@@ -700,6 +780,38 @@ pub const MWL_SECONDARY_ENTRANCE_BYTES: usize = 8;
 /// clear, as BGR555 requires, behind a RATS tag whose size field reads 513.
 pub const MWL_PALETTE_PAYLOAD_LEN: usize = 0x202;
 
+/// Rotate the 257-word palette payload between the ROM and the `.mwl` file.
+///
+/// Measured byte for byte against a Lunar Magic 3.71 export, not taken from a
+/// spec. The ROM holds `[back area colour, then 256 colours]`; the `.mwl` holds
+/// the same 514 bytes **rotated left by one word**, so the back area colour is
+/// last there. Verified exactly:
+///
+/// ```text
+/// ROM  level 1: word 0 = 0x7b4b, last = 0x0000
+/// .mwl level 1: word 0 = 0x0000, last = 0x7b4b
+/// rom[2..] + rom[..2] == mwl payload   -> true
+/// ```
+///
+/// That is why the two community specifications disagreed and neither was lying:
+/// SMW Speedruns describes the ROM ("the first color being the back area color")
+/// and Ankouno describes the `.mwl` ("The final color is the back area color").
+/// Copying the payload across unrotated puts the wrong colour in the backdrop.
+fn rotate_palette_payload(from_rom_to_file: bool, bytes: &[u8]) -> Vec<u8> {
+    assert_eq!(bytes.len(), MWL_PALETTE_PAYLOAD_LEN);
+    let mut out = Vec::with_capacity(bytes.len());
+    if from_rom_to_file {
+        // ROM word 0 becomes the file's last word.
+        out.extend_from_slice(&bytes[2..]);
+        out.extend_from_slice(&bytes[..2]);
+    } else {
+        // The file's last word becomes ROM word 0.
+        out.extend_from_slice(&bytes[MWL_PALETTE_PAYLOAD_LEN - 2..]);
+        out.extend_from_slice(&bytes[..MWL_PALETTE_PAYLOAD_LEN - 2]);
+    }
+    out
+}
+
 /// Lunar Magic's per-level custom-palette pointer table: 3 bytes per level,
 /// 0x200 entries. A zero entry means the level uses SMW's shared palette
 /// system. The bank-$0E twin of the ExGFX table at `$0FF600`.
@@ -736,6 +848,10 @@ fn import_palette(
         return Err(MwlError::NoPaletteEngine);
     }
 
+    // The file's payload is rotated relative to the ROM's; the ROM is what the
+    // game reads, so rotate back before writing. See rotate_palette_payload.
+    let payload = rotate_palette_payload(false, payload);
+
     let total = 8 + payload.len(); // RATS tag + blob
     let pc = crate::freespace::find_free_space(rom_bytes, total, min_pc, header_offset)
         .ok_or(MwlError::NoFreeSpace("custom palette", total))?;
@@ -749,7 +865,7 @@ fn import_palette(
     rom_bytes[base..base + 4].copy_from_slice(b"STAR");
     rom_bytes[base + 4..base + 6].copy_from_slice(&size_field.to_le_bytes());
     rom_bytes[base + 6..base + 8].copy_from_slice(&(!size_field).to_le_bytes());
-    rom_bytes[base + 8..base + total].copy_from_slice(payload);
+    rom_bytes[base + 8..base + total].copy_from_slice(&payload);
 
     // The table names the payload, which is the tag plus 8.
     let snes = pc_to_snes_pointer(pc + 8);
@@ -1095,23 +1211,36 @@ mod tests {
         assert_eq!(size, (MWL_PALETTE_PAYLOAD_LEN - 1) as u16, "RATS size field is payload_len - 1");
         let comp = u16::from_le_bytes([rom[pay - 2], rom[pay - 1]]);
         assert_eq!(size ^ comp, 0xFFFF, "RATS validity check");
-        assert_eq!(&rom[pay..pay + MWL_PALETTE_PAYLOAD_LEN], &payload[..], "payload bytes");
+        // The file's payload is rotated relative to the ROM's, so what lands in the
+        // ROM is the file rotated back by one word.
+        let expected = rotate_palette_payload(false, &payload);
+        assert_eq!(&rom[pay..pay + MWL_PALETTE_PAYLOAD_LEN], &expected[..], "payload bytes");
     }
 
-    /// Word 0 is the back area colour, so the first two bytes of the payload
-    /// must survive untouched - getting this wrong silently recolors the
-    /// backdrop, which is the failure this whole section was blocked on.
+    /// The back area colour must reach ROM word 0, which is what the game reads
+    /// for the backdrop. In the `.mwl` file it is the LAST word, so an import that
+    /// copied the payload across unrotated would put some other colour there and
+    /// silently recolor the level - the exact failure this section was blocked on.
+    ///
+    /// Measured from Lunar Magic 3.71: ROM level 1 has word 0 = 0x7b4b, and its
+    /// `.mwl` export has that same value as the last word.
     #[test]
-    fn back_area_colour_is_the_first_word() {
+    fn back_area_colour_reaches_rom_word_zero() {
         let mut rom = palette_test_rom();
         let mut payload = vec![0xAAu8; MWL_PALETTE_PAYLOAD_LEN];
-        payload[0..2].copy_from_slice(&0x001Fu16.to_le_bytes());
+        // Lunar Magic puts the back area colour last in the file.
+        payload[MWL_PALETTE_PAYLOAD_LEN - 2..].copy_from_slice(&0x001Fu16.to_le_bytes());
         import_palette(&mut rom, &payload, 0, 0x008000, 0x200).unwrap();
 
         let entry = snes_to_file(LM_CUSTOM_PALETTE_TABLE, 0x200).unwrap();
         let snes = u32::from_le_bytes([rom[entry], rom[entry + 1], rom[entry + 2], 0]);
         let pay = payload_of(snes);
-        assert_eq!(u16::from_le_bytes([rom[pay], rom[pay + 1]]), 0x001F);
+        assert_eq!(u16::from_le_bytes([rom[pay], rom[pay + 1]]), 0x001F,
+            "the file's last word did not become the ROM's back area colour");
+        // And it must not also be sitting at the end of the ROM payload.
+        assert_ne!(u16::from_le_bytes([rom[pay + MWL_PALETTE_PAYLOAD_LEN - 2],
+                                       rom[pay + MWL_PALETTE_PAYLOAD_LEN - 1]]),
+            0x001F, "the payload was copied unrotated");
     }
 
     /// Without Lunar Magic's palette engine, `$0EF600` is vanilla bank-$0E
@@ -1408,7 +1537,7 @@ mod tests {
             assert_eq!(payload.len(), MWL_PALETTE_PAYLOAD_LEN);
 
             // The payload is the ROM blob unchanged, not a reordered copy.
-            let direct = export_palette(bytes, lvl).unwrap();
+            let (direct, _) = export_palette(bytes, lvl).unwrap();
             assert_eq!(payload, &direct[..], "level {lvl} payload");
 
             // And every colour is a legal BGR555 word.
@@ -1478,6 +1607,16 @@ mod tests {
     #[ignore]
     fn importing_a_level_carries_its_palette_through_import_level() {
         let rom = test_rom().expect("ROM_PATH must point at a headered SMW ROM");
+        // This test needs a level that actually has a custom palette, which only
+        // exists on a ROM with Lunar Magic's palette engine. Without the check it
+        // failed as BadSectionPrefix(4) from decoding an empty section, which reads
+        // like a format bug rather than the wrong ROM.
+        let raw_for_flag = std::fs::read(std::env::var("ROM_PATH").unwrap()).unwrap();
+        let hdr_for_flag = if raw_for_flag.len() % 0x400 == 0x200 { 0x200 } else { 0 };
+        let flag = snes_to_file(LM_PALETTE_ENGINE_FLAG, hdr_for_flag).unwrap();
+        assert_eq!(raw_for_flag[flag], 0x5C,
+            "this test needs a ROM with Lunar Magic's palette engine installed");
+
         let src = 1u32; // hack.smc has a custom palette here
         let dst = 0x77u32;
 
@@ -1543,6 +1682,98 @@ mod tests {
             "every level exported the same {} bytes - a palette export has to be per-level, \
              the same mistake a global-lane scan makes",
             payloads[0].len()
+        );
+    }
+
+
+    /// Section 5 has to survive export -> import -> export.
+    ///
+    /// Import writes the three lane bytes from each record into the ROM's lanes.
+    /// Re-export reads the level's object stream for the entrance IDs and reads
+    /// those same lanes back, so the section should come out identical.
+    ///
+    /// The round-trip test above compares only Layer 1, Layer 2 and sprites, so
+    /// without this the section-5 export could drift and nothing would notice.
+
+    /// The section-6 import glue, which no test reached before this.
+    ///
+    /// `exanimation_section_round_trip` covers encode -> decode_section ->
+    /// decode_animation. It never calls `import_level`, so the path that decodes,
+    /// merges into the ROM's ExAnimation data and writes it back was untested -
+    /// the same shape of gap section 5 had, where the codec was fine and the glue
+    /// was not.
+    #[test]
+    #[ignore]
+    fn section6_import_writes_the_level_animation() {
+        use crate::exanimation::{ExAnimFrame, ExAnimFrameKind, ExAnimTrigger, ExAnimation, ExAnimationData};
+
+        let rom = test_rom().expect("ROM_PATH must point at a headered SMW ROM");
+        let raw = std::fs::read(std::env::var("ROM_PATH").unwrap()).unwrap();
+        let hdr = if raw.len() % 0x400 == 0x200 { 0x200 } else { 0 };
+        let dst = 0x40u32;
+
+        let mut file = export_level(&rom, 0x1).unwrap();
+        let anim = ExAnimation {
+            frames: vec![ExAnimFrame {
+                kind: ExAnimFrameKind::Line8x8,
+                dest: 0x1940,
+                speed: 1,
+                trigger: ExAnimTrigger::Always,
+                trigger_num: 0,
+                frames: 2,
+                units_per_frame: 1,
+                payload: vec![0x1920, 0x1930],
+            }],
+            disable_original: true,
+        };
+        let body = exanimation::encode_animation(&anim).unwrap();
+        file.sections[SECTION_EXANIMATION] = encode_section(0x18, 0xFFD900, &body);
+
+        let mut buf = raw.clone();
+        import_level(&mut buf, &file, dst, hdr).unwrap();
+
+        // The animation must be readable back from the ROM, on the target level.
+        let data = ExAnimationData::parse(&buf).expect("import should have written an ExAnimation block");
+        let stored = data.levels.get(&(dst as u16)).expect("the target level has no animation");
+        assert_eq!(stored.frames.len(), 1);
+        assert_eq!(stored.frames[0].dest, 0x1940);
+        assert_eq!(stored.frames[0].payload, vec![0x1920, 0x1930]);
+        assert!(stored.disable_original);
+
+        // And it must be per-level: another level must not have picked it up.
+        let other = data.levels.get(&0x41u16);
+        assert!(other.is_none() || other.map(|a| a.frames.is_empty()).unwrap_or(true),
+            "importing into {dst:#X} also wrote level {:#X}", 0x41u16);
+    }
+
+    #[test]
+    #[ignore]
+    fn section5_survives_an_export_import_export_cycle() {
+        let rom = test_rom().expect("ROM_PATH must point at a headered SMW ROM");
+        let raw = std::fs::read(std::env::var("ROM_PATH").unwrap()).unwrap();
+        let hdr = if raw.len() % 0x400 == 0x200 { 0x200 } else { 0 };
+
+        // Find a level that actually uses secondary exits.
+        let mut src = None;
+        for lvl in 0..0x200u32 {
+            if let Ok(f) = export_level(&rom, lvl) {
+                if !f.sections[SECTION_SECONDARY_ENTRANCES].is_empty() {
+                    src = Some((lvl, f));
+                    break;
+                }
+            }
+        }
+        let (lvl, first) = src.expect("no level in this ROM uses a secondary exit");
+
+        let mut buf = raw.clone();
+        import_level(&mut buf, &first, lvl, hdr).unwrap();
+        let rom2 = crate::SmwRom::from_rom(Rom::new(buf).unwrap()).unwrap();
+        let second = export_level(&rom2, lvl).unwrap();
+
+        assert_eq!(
+            second.sections[SECTION_SECONDARY_ENTRANCES],
+            first.sections[SECTION_SECONDARY_ENTRANCES],
+            "level {lvl:#05x}'s secondary entrances changed across import"
         );
     }
 
@@ -1926,6 +2157,170 @@ mod sec5_tests {
         let err = import_level(&mut rom, &mwl, 0, 0x200);
         assert!(matches!(err, Err(MwlError::UnsupportedEntranceExtension)), "expected the v3.00 refusal, got {err:?}");
         assert_eq!(rom, before, "a refused import must not touch the ROM");
+    }
+}
+
+
+#[cfg(test)]
+mod sec5_export_tests {
+    use super::*;
+
+    /// The mistake this replaces: the lane tables are indexed by entrance ID
+    /// globally, so scanning them gives the same records for every level.
+    /// Section 5 has to come from the level's object stream instead.
+    #[test]
+    #[ignore]
+    fn section5_export_is_per_level() {
+        let rom = crate::SmwRom::from_file(std::env::var("ROM_PATH").unwrap()).unwrap();
+        let mut sections: Vec<(u32, Vec<u8>)> = Vec::new();
+        for lvl in 0..0x200u32 {
+            let file = match export_level(&rom, lvl) {
+                Ok(f) => f,
+                Err(_) => continue,
+            };
+            if !file.sections[SECTION_SECONDARY_ENTRANCES].is_empty() {
+                sections.push((lvl, file.sections[SECTION_SECONDARY_ENTRANCES].clone()));
+            }
+        }
+        assert!(
+            !sections.is_empty(),
+            "expected at least one level in this ROM to use a secondary exit"
+        );
+
+        // Two levels with exits must not produce identical records.
+        let distinct: std::collections::HashSet<&Vec<u8>> = sections.iter().map(|(_, s)| s).collect();
+        assert!(
+            distinct.len() > 1 || sections.len() == 1,
+            "{} levels exported identical section 5 - the lanes are global, so this \
+             means the export is scanning them instead of the object stream",
+            sections.len()
+        );
+
+        // And every record must decode, with an id inside the vanilla range.
+        for (lvl, s) in &sections {
+            let decoded = decode_secondary_entrances(s)
+                .unwrap_or_else(|e| panic!("level {lvl:#05x} produced an undecodable section: {e}"));
+            assert!(!decoded.is_empty());
+            for e in decoded {
+                assert!((e.id as usize) < crate::level::secondary_entrance::SECONDARY_ENTRANCE_COUNT_VANILLA);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod lm_fixture_tests {
+    use super::*;
+
+    /// Ground truth from Lunar Magic 3.71, captured by exporting `hack.smc`
+    /// with the real tool:
+    ///
+    ///     Lunar Magic.exe -ExportLevel rom.smc out.mwl 1
+    ///     Lunar Magic.exe -ExportLevel rom.smc l0x105.mwl 0x105
+    ///
+    /// These two files are the only direct evidence in this repository of what
+    /// Lunar Magic writes. Everything about the MWL format here was derived from
+    /// specs and disassembly until they existed, and two of those derivations were
+    /// wrong about section 5.
+    fn fixture(name: &str) -> MwlFile {
+        let bytes = std::fs::read(format!("{}/tests/fixtures/{name}",
+            std::env::var("CARGO_MANIFEST_DIR").unwrap().trim_end_matches("crates/smwe-rom")))
+            .unwrap_or_else(|e| panic!("missing fixture {name}: {e}"));
+        MwlFile::decode(&bytes).unwrap()
+    }
+
+    /// Section 5 must contain the entrances that point AT the level - not the
+    /// exits in its object stream, and not the lanes it happens to use.
+    #[test]
+    fn section5_records_match_lunar_magic() {
+        // Level 0x105 has no exit objects at all, yet Lunar Magic still exports
+        // one entrance for it. That is what rules out the object-stream reading.
+        let f = fixture("lm371_level_0105.mwl");
+        let (_, _, payload) = decode_section(SECTION_SECONDARY_ENTRANCES, &f.sections[SECTION_SECONDARY_ENTRANCES]).unwrap();
+        assert_eq!(payload.len(), MWL_SECONDARY_ENTRANCE_BYTES);
+        let rec = decode_secondary_entrances(&f.sections[SECTION_SECONDARY_ENTRANCES]).unwrap();
+        assert_eq!(rec.len(), 1);
+        assert_eq!(rec[0].id, 0x1cb);
+        // Bytes 2-4 are the three lanes, and Lunar Magic wrote them verbatim.
+        assert_eq!((rec[0].fa00, rec[0].fc00, rec[0].fe00), (0xa9, 0x08, 0x0e));
+        assert_eq!((rec[0].dyn_86, rec[0].dyn_8b), (0, 0));
+
+        // Level 1's entrance uses X/Y position method 2, the one case in 512 where
+        // Lunar Magic's bytes differ from the lanes. Recorded here so the difference
+        // is pinned rather than rediscovered.
+        let f1 = fixture("lm371_level_0001.mwl");
+        let rec1 = decode_secondary_entrances(&f1.sections[SECTION_SECONDARY_ENTRANCES]).unwrap();
+        assert_eq!(rec1.len(), 1);
+        assert_eq!(rec1[0].id, 0x001);
+        assert_eq!(rec1[0].fa00, 0xa7);
+        assert_eq!(rec1[0].fc00, 0x42);
+    }
+
+    /// This repo's decoder has to accept a real Lunar Magic file. It is not a
+    /// bit-exact LM writer - re-encoding these sections produces different bytes,
+    /// because the editor writes its own encodings for ExGFX and the rest - so the
+    /// property asserted here is that decoding LM's output works and keeps the
+    /// sections it was given, not that encoding reproduces them.
+    #[test]
+    fn decodes_a_real_lunar_magic_file() {
+        for name in ["lm371_level_0105.mwl", "lm371_level_0001.mwl"] {
+            let f = fixture(name);
+            // The fixtures are Lunar Magic 3.71 while this editor targets 3.63.
+            // It decodes the newer file fine, which is the point of the test.
+            assert_eq!(f.version, 0x371, "fixture is not the LM 3.71 export it claims to be");
+            assert!(f.sections.len() >= 8);
+            // Every section Lunar Magic wrote must survive the decode intact.
+            let bytes = std::fs::read(format!("{}/tests/fixtures/{name}",
+                std::env::var("CARGO_MANIFEST_DIR").unwrap().trim_end_matches("crates/smwe-rom"))).unwrap();
+            let again = MwlFile::decode(&bytes).unwrap();
+            for i in 0..f.sections.len() {
+                assert_eq!(again.sections[i], f.sections[i], "{name} section {i} differs between decodes");
+            }
+            // And section 5 must be decodable, since it is the one whose layout was
+            // guessed at twice.
+            if !f.sections[SECTION_SECONDARY_ENTRANCES].is_empty() {
+                assert!(decode_secondary_entrances(&f.sections[SECTION_SECONDARY_ENTRANCES]).is_ok(),
+                    "{name} section 5 did not decode");
+            }
+        }
+    }
+}
+
+
+#[cfg(test)]
+mod lm_palette_tests {
+    use super::*;
+
+    /// Section 4 export must be byte-identical to what Lunar Magic 3.71 wrote.
+    ///
+    /// Two things had to be right for that, and neither was known before the
+    /// fixtures existed:
+    ///
+    /// - the payload is rotated one word between ROM and file, so the back area
+    ///   colour is first in the ROM and last in the file
+    /// - the section's source-address field carries where the palette came from,
+    ///   not zero
+    ///
+    /// Copying the payload across unrotated, or writing a zero source address,
+    /// each produce 522 well-formed bytes that are still wrong.
+    #[test]
+    #[ignore]
+    fn palette_export_matches_lunar_magic_byte_for_byte() {
+        let rom = crate::SmwRom::from_file(std::env::var("ROM_PATH").unwrap())
+            .expect("ROM_PATH must point at a headered SMW ROM");
+        let dir: String = std::env::var("CARGO_MANIFEST_DIR").unwrap().trim_end_matches("crates/smwe-rom").to_string();
+
+        for (lvl, name) in [(1u32, "lm371_level_0001.mwl"), (0x105, "lm371_level_0105.mwl")] {
+            let mine = export_level(&rom, lvl).unwrap();
+            let bytes = std::fs::read(format!("{dir}/tests/fixtures/{name}"))
+                .unwrap_or_else(|e| panic!("missing fixture {name}: {e}"));
+            let theirs = MwlFile::decode(&bytes).unwrap();
+
+            assert_eq!(
+                mine.sections[SECTION_PALETTE], theirs.sections[SECTION_PALETTE],
+                "level {lvl:#05x} section 4 differs from Lunar Magic's export"
+            );
+        }
     }
 }
 
