@@ -141,3 +141,160 @@ small enough to produce a false correlation.
 
 Implementing it on a guess would write wrong colours into a ROM, which is the
 failure this section exists to avoid.
+
+## Round-tripping my own export back through Lunar Magic
+
+Tested, and it works: Lunar Magic accepted a file this editor produced.
+
+```
+lm.exe -ImportLevel rom.smc mine1.mwl 2
+Level 2 imported from C:\Users\Justin\lmtest\mine1.mwl
+```
+
+So the shorter sections 6 and 7 described above are **accepted**, not merely
+equivalent. That answers whether those differences matter for interoperability:
+they do not block an import.
+
+Two caveats found while doing it.
+
+**`-ImportLevel` needs a vanilla ROM.** On `hack.smc` - a real Lunar Magic hack
+- it opens a GUI file picker and times out, exactly as `lm_pipedream_contract.md`
+documents. The import test above ran against a clean 512 KB image.
+
+**The layer-1 stream is not the same length.** Lunar Magic exports 2649 bytes of
+object stream for level 1; this editor exports 2800. They agree for the first
+2646 bytes, then diverge:
+
+```
+LM   at 2646: 02 05 00 3f 40 60 21 ff
+mine at 2646: 1f 00 01 02 05 00 3f 40 60 21 ff 53 54 41 52 21 01 de fe ff
+```
+
+In the ROM the object stream's first `0xFF` sits at stream offset 2651, and the
+bytes after `21 ff` include a run that spells `STAR` but is not a valid RATS tag
+(its size/complement pair does not check). So the two tools disagree about where
+level 1's object stream ends, and this editor reads roughly 150 bytes past the
+terminator into following data.
+
+That is pre-existing behaviour, not something the MWL work introduced.
+
+## The layer-1 length difference is wider than one level
+
+Comparing all twelve exported levels:
+
+| level | Lunar Magic | here | delta |
+|---|---|---|---|
+| `0x001` | 2662 | 2813 | +151 |
+| `0x002` | 688 | 1071 | +383 |
+| `0x003` | 273 | 281 | +8 |
+| `0x004` | 426 | 1256 | +830 |
+| `0x105` | 328 | 614 | +286 |
+| the other seven | | | 0 |
+
+Five of twelve differ, always with this editor longer. Level 3 is the clearest:
+the two agree for all 265 bytes and then this editor has eight more, which are
+
+```
+53 54 41 52 16 00 e9 ff
+```
+
+`0x0016 ^ 0xFFE9 == 0xFFFF`, so those eight bytes are a **valid RATS tag** -
+another data block read as part of the object stream.
+
+## Two hypotheses tested, both wrong
+
+- *Variable-length LM objects (`0x22`/`0x27`)* - only levels 1 and 4 have those,
+  but 2, 3 and `0x105` differ too.
+- *`parse_object` consuming the terminator before `many_till` checks it* - levels
+  5, 6, `0x18` and `0x12d` have the same `STAR` bytes following their terminator
+  and still match, so the trailing bytes alone do not explain the split.
+
+**The mechanism is not established.** What is established is the measurement: five
+levels export more layer-1 bytes than Lunar Magic does, and at least one of those
+extra bytes is a valid RATS tag belonging to a different data block.
+
+### The parser's terminator handling is not the cause
+
+SMWDisX `bank_05.asm:793` gives the game's rule - check the byte at the pointer,
+stop if it is `0xFF`, otherwise load another object:
+
+```text
+LDA.B [Layer1DataPtr],Y
+CMP.B #$FF      ; If the next byte is xFF, return
+BEQ +
+JMP LoadLevelData
++ RTS
+```
+
+Tested that rule directly against `ObjectLayer::parse`, using level 3's actual
+overflow bytes (`53 54 41 52 16 00 e9 ff`) placed after a terminator. The parser
+stops correctly in both cases and is now pinned by
+`object_layer::terminator_tests`.
+
+So the parser is not over-reading a terminator followed by plausible object data.
+
+**The cause remains unknown.** What is ruled out:
+
+- variable-length LM objects - levels 2, 3 and `0x105` lack them
+- the parser consuming the terminator - it does not, and its behaviour matches the
+  game's documented rule
+
+### What the bytes actually look like, for level 3
+
+From the ROM, at stream offset 255:
+
+```
+87 40 60 24 ff | 53 54 41 52 16 00 e9 ff | 80 41 b0 15 80 c0 15
+               ^                          ^
+      Lunar Magic stops here    this repo continues, into a RATS tag
+```
+
+Lunar Magic ends its export at `... 40 60 24 ff`. This repo's ends at
+`... 16 00 e9 ff`, eight bytes later, having read the following data block's tag.
+
+Parsing the same bytes record by record with the game's documented rule - check the
+byte at the pointer, stop on `0xFF`, otherwise read an object - puts the terminator
+at 267, which is this repo's answer, not Lunar Magic's. So the two disagree about
+whether an `0xFF` landing mid-object ends the stream or is consumed by it.
+
+**That is the open question**, and it is narrow: not "where does the parser stop"
+in general - that is tested and matches the documented rule - but whether an `0xFF`
+inside a multi-byte record terminates the stream. Lunar Magic, the tool everyone
+imports into, says no such thing survives; this repo says it is object data.
+
+### The repo is the one that is wrong here, and the cause is still unknown
+
+Earlier in this section I allowed that the repo's 268 might be correct and Lunar
+Magic's 260 the outlier. **It is not.** Printing the objects the parser actually
+produced, around the end of level 3's stream:
+
+```
+obj@255: 87 40 60
+obj@258: 24 ff 53
+obj@261: 54 41 52     <- "STA", ASCII
+obj@264: 16 00 e9 (ext e9)
+TERMINATOR at 267
+```
+
+`54 41 52` is `"STA"` - the first three bytes of the `STAR` tag that follows. The
+parser is reading a RATS tag as objects, which no valid level data looks like. So
+Lunar Magic's shorter export is the correct one and this repo over-reads.
+
+**Four explanations tried, all wrong:**
+
+1. Variable-length LM objects (`0x22`/`0x27`) - level 3 has none.
+2. `parse_object` consuming the terminator before `many_till` checks it - it does
+   not, and `terminator_tests` pins that it does not.
+3. An `0xFF` mid-record ending the stream - Lunar Magic's behaviour, but the repo's
+   parser does not implement it and the synthetic tests pass either way.
+4. Ext objects `0x59`/`0x77`/`0x78` consuming four bytes instead of three - those
+   are what level 3 actually uses. Testing it moves the end from 267 to 290 and the
+   tail becomes `51 41 16 | 31 92 c2 | 51 e2 c2`, which is not better.
+
+So the parse goes out of sync somewhere earlier in the stream and the last few
+objects are garbage. Where it desynchronises is not identified.
+
+This is worth more than a fix would be: the exported `.mwl` carries bytes that are
+not level data on five levels in twelve, and the editor's own object view of those
+levels is reading past the end. Lunar Magic tolerates the file on import, so nothing
+breaks today, but the parser is wrong and that is now on the record.

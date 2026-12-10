@@ -267,3 +267,181 @@ their lane values, not every non-zero lane in the ROM.
 That needs the exit word's bit layout, which is not pinned by any source found
 here - the same class of unknown as the dynamic tables' address. So section 5 stays
 empty on export, which loses information but does not invent it.
+
+---
+
+## The object parser reads past the end of the stream on some levels
+
+**Symptom.** Exporting level 3 of `hack.smc` produces 268 bytes of layer-1
+object stream where Lunar Magic produces 260. The extra eight bytes are not level
+data. Walking the parser's objects near the end:
+
+```
+obj@255: 87 40 60
+obj@258: 24 ff 53
+obj@261: 54 41 52     <- "STA", the first bytes of a RATS tag
+obj@264: 16 00 e9
+TERMINATOR at 267
+```
+
+`54 41 52` decodes to object number `0x24` - inside the normal `0x00-0x3F` range,
+so nothing flags it as bogus. **Three phantom objects**, which is why this reaches
+the editor and not just the export: they would render as tiles that are not in the
+level.
+
+**Scale.** Five levels in twelve export more than Lunar Magic does - `0x001` +151
+bytes, `0x002` +383, `0x003` +8, `0x004` +830, `0x105` +286. The other seven match
+exactly.
+
+**Neither tool self-parses, so "Lunar Magic is correct" is not established.** An
+earlier revision of this entry asserted it, on the reasoning that Lunar Magic's
+export was shorter. Walking Lunar Magic's own 260-byte stream with the game's
+documented rule:
+
+```
+TRUNCATED: needs 3 bytes at 258, only 2 left
+```
+
+It ends `... 40 60 24 ff` - an incomplete object followed by what looks like a
+terminator. So the two disagree, and under the rule from `bank_05.asm:793` neither
+produces a stream that parses cleanly to its end.
+
+### The rule, taken from the levels where the two tools agree
+
+Levels `0x006`, `0x009` and `0x066` export identically in both tools, and all
+three parse cleanly under the game's rule: objects consume the stream and the
+terminator is the **last byte**.
+
+```
+level 0x009 (348B): terminator at 347, 115 objects, ends exactly at stream end: True
+level 0x066 ( 94B): terminator at  93,  31 objects, ends exactly at stream end: True
+level 0x006 (400B): terminator at 399, 133 objects, ends exactly at stream end: True
+```
+
+Applying that same test to level 3, where they disagree:
+
+| | stream | result |
+|---|---|---|
+| this repo | 268 bytes, terminator at 267 | satisfies the rule |
+| Lunar Magic | 260 bytes, needs 3 at 258 | **truncated** |
+
+So on level 3 it is Lunar Magic's export that fails the rule its own agreeing
+levels satisfy, and this repo's stream that satisfies it.
+
+**That does not clear this repo either.** The bytes the parser reads past Lunar
+Magic's boundary are `54 41 52` - `"STA"` - which is what a RATS tag starts with.
+A stream can satisfy the structural rule and still contain data that is plainly
+not level data. Both things are true at once: this repo's stream parses cleanly to
+its last byte, and the last few objects in it are a RATS tag read as objects.
+
+### Settled by the RATS tag, which is authoritative
+
+The layer-1 data block carries a RATS tag immediately before it, and that tag
+declares how many bytes the block protects. That is metadata written into the ROM
+by whoever placed the data - it does not depend on either tool's parsing.
+
+Checking it against the levels where both tools agree, the declared size matches
+exactly every time:
+
+| level | RATS declares | both tools say |
+|---|---|---|
+| `0x005` | 1 | 1 |
+| `0x006` | 400 | 400 |
+| `0x018` | 1 | 1 |
+| `0x12d` | 1 | 1 |
+
+So the declared size is a reliable authority, and applying it to the levels where
+they disagree:
+
+| level | RATS declares | Lunar Magic | this repo |
+|---|---|---|---|
+| `0x003` | 260 | **260** | 268 |
+| `0x001` | 2652 | 2649 | 2800 |
+| `0x002` | 675 | 683 | 1066 |
+| `0x004` | 413 | 421 | 1251 |
+
+**This repo is over-reading on every one of them**, and by a wide margin on level 4
+- 1251 bytes claimed where the block declares 413.
+
+Lunar Magic is close on all four and exact on level 3. So of the five conclusions
+this investigation reached, the last one is the one that holds: the parser reads
+past the end of the level's data, the RATS tag proves it independently of either
+tool's parsing rules, and the phantom objects are real.
+
+Lunar Magic is not perfect either - it is 3 bytes short on level 1 and 8 over on
+levels 2 and 4 - but it is within the declared block, and this repo is far outside
+it.
+
+### Where the parse crosses, for level 3
+
+The RATS tag declares 260 bytes of stream, so the terminator belongs at index 259.
+Walking the parser's objects:
+
+```
+@249: 42 8a 55  (3B)
+@252: 72 02 42  (3B)
+@255: 87 40 60  (3B)     <- last object that fits inside the declared block
+@258: 24 ff 53  (3B)     <- crosses it
+@261: 54 41 52  (3B)     <- "STA"
+@264: 16 00 e9  (3B)
+```
+
+For the terminator to sit at 259 as the declared size requires, the last object has
+to end at 258. This parser puts it at 257. So somewhere earlier in the stream one
+object should be four bytes and is being read as three, which shifts every boundary
+after it by one.
+
+Level 3 contains **no exit records** - the only four-byte object this parser knows
+how to read - so the extra length is not an exit. It is some other object type whose
+length the parser does not implement, and which one it is has not been identified.
+
+That is the shape of the fix: find the object type being mis-sized. It is not a
+stopping-rule problem, which is why the four earlier explanations around the
+terminator could not find it.
+
+**A search for it does not work either, and that is worth recording.** The declared
+length is 260 bytes, so the terminator belongs at index 259, and 259 bytes of
+objects means one four-byte object among three-byte ones. Testing each of level 3's
+ext objects - at `0x0`, `0x6`, `0x1e`, `0x45`, `0x5a` - as the four-byte one lands
+the terminator at 259 for **all of them**.
+
+It is not a usable discriminator. Extending one object shifts every boundary after
+it, and with ~85 objects in the stream the terminator can be made to land anywhere
+by choosing the right object. The search returns five answers and none is more
+likely than another.
+
+Identifying the type needs something the search cannot give: the loader's own record
+lengths from Lunar Magic's installed code, since this is an LM hack and vanilla's
+loader always reads three bytes. That means disassembling LM's loader, which is not
+done here.
+
+**Comparing the agreeing and disagreeing levels also does not separate them.** The
+five over-reading levels were compared against the seven that match, listing every
+ext ID each contains. No property divides them:
+
+- `0x006` **agrees** while carrying ext `0xf2` - higher than anything in the
+  disagreeing set, so high IDs are not the trigger.
+- The three smallest agreeing levels (`0x005`, `0x018`, `0x12d`) contain no ext
+  objects at all and are 14 bytes each, so they agree trivially and carry no
+  information.
+- Among the substantive agreeing levels, ext ID counts range from 4 to 13, which
+  overlaps the disagreeing range of 5 to 49.
+
+So the split is not "levels with unusual objects". What separates them is unknown.
+
+**What has been ruled out.** Four explanations, each tested:
+
+1. Variable-length LM objects (`0x22`/`0x27`) - level 3 has none.
+2. `parse_object` consuming the terminator before `many_till` checks it - it does
+   not; `object_layer::terminator_tests` pins that it does not.
+3. An `0xFF` mid-record terminating the stream - Lunar Magic's behaviour, but the
+   parser does not implement it and the synthetic tests pass either way.
+4. Ext objects `0x59`/`0x77`/`0x78` consuming four bytes - those are what level 3
+   uses, but it moves the end from 267 to 290 with a tail no better.
+
+**What is not known.** Where the parse desynchronises. The game's rule is
+documented in SMWDisX `bank_05.asm:793` - check the byte at the pointer, stop on
+`0xFF`, otherwise read an object - and the parser matches it in isolation.
+
+Lunar Magic imports these files without complaint, so nothing breaks today. The
+cost is phantom objects in the editor and extra bytes in an exported `.mwl`.

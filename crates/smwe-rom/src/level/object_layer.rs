@@ -176,3 +176,39 @@ impl ObjectLayer {
         &self.raw_bytes
     }
 }
+
+#[cfg(test)]
+mod terminator_tests {
+    use super::*;
+
+    /// The game stops when the byte at the pointer is `0xFF`, before trying to
+    /// read another object - SMWDisX `bank_05.asm:793`:
+    ///
+    /// ```text
+    /// LDA.B [Layer1DataPtr],Y
+    /// CMP.B #$FF      ; If the next byte is xFF, return
+    /// BEQ +
+    /// JMP LoadLevelData
+    /// + RTS
+    /// ```
+    ///
+    /// This pins that the parser does the same: one ordinary object plus the
+    /// terminator consumes exactly the stream and leaves nothing behind.
+    #[test]
+    fn stops_at_the_terminator() {
+        let raw = [0x10u8, 0x21, 0x00, 0xFF];
+        let (_, (layer, consumed)) = ObjectLayer::parse(&raw).unwrap();
+        assert_eq!(layer.objects().len(), 1);
+        assert_eq!(consumed, raw.len(), "parse did not consume exactly the whole stream");
+    }
+
+    /// Same, with the terminator followed by bytes that would parse as more
+    /// objects. The game never looks at them.
+    #[test]
+    fn ignores_data_after_the_terminator() {
+        let raw = [0x10u8, 0x21, 0x00, 0xFF, 0x53, 0x54, 0x41, 0x52, 0x16, 0x00, 0xE9, 0xFF];
+        let (_, (layer, consumed)) = ObjectLayer::parse(&raw).unwrap();
+        assert_eq!(layer.objects().len(), 1, "objects after the terminator were parsed");
+        assert_eq!(consumed, 4, "parse ran past the terminator");
+    }
+}
