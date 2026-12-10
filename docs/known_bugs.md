@@ -445,3 +445,136 @@ documented in SMWDisX `bank_05.asm:793` - check the byte at the pointer, stop on
 
 Lunar Magic imports these files without complaint, so nothing breaks today. The
 cost is phantom objects in the editor and extra bytes in an exported `.mwl`.
+
+---
+
+## Importing Lunar Magic files: 2 of 57 succeed
+
+Claimed earlier in this work that the `.mwl` row was "verified in both directions" -
+that this editor can produce a file Lunar Magic accepts and read one Lunar Magic
+produces. The first half is true. **The second is not**, and measuring it over 57
+Lunar Magic exports rather than two fixtures is what showed that:
+
+```
+SCOPE 2 imported, 55 refused
+  40x  ExGFX/bypass section: Corrupt ExGFX data: bad bypass_present flag 3
+  13x  No free space for Layer 2 background (416..862 bytes needed)
+   2x  this level uses Lunar Magic v3.00 secondary-entrance options
+   2x  (other)
+```
+
+Separating the causes:
+
+- **13 are environmental**, not format problems - the target ROM ran out of free
+  space for a Layer 2 background. Importing repeatedly into one image exhausts it.
+- **40 are a format incompatibility in section 7.** Lunar Magic writes the 16-word
+  GFX bypass record; this importer expects its own `nnnExGFX.bin`/`nnnnnnnn`
+  encoding and cannot read Lunar Magic's at all. That is the single largest cause.
+
+### Why section 7 is not a quick fix
+
+The two encodings are not variants of one another. This repo's starts with a
+one-byte `bypass_present` flag (0 or 1), then a 2-byte level, then 8 two-byte slots,
+then a file count - 21 bytes minimum with a bypass record. Lunar Magic's has no flag
+at all: 32 bytes, sixteen 16-bit words, the last four being the vanilla layer-3 set
+`2b 2a 29 28`.
+
+So an importer supporting both would have to guess which it is reading, and the
+lengths overlap - a 32-byte Lunar Magic record is indistinguishable by size from
+this repo's own output. Reading the wrong one produces wrong bypass slots rather
+than an error, which is worse than refusing.
+
+The record layout itself IS documented - `lm_pipedream_contract.md` §7d gives all
+sixteen words (w0 AN2 with bit 15 as the enabled flag, w1 AN1, w2-w7 BG/FG, w8-w11
+sprite, w12-w15 layer 3, low 12 bits the file number, `0x7F` meaning tileset
+default) and Lunar Magic's output matches it. What is missing is a way to tell which
+encoding a section carries, and that needs a decision about format versioning rather
+than a parse.
+- **2 are section 5**, the method-2 entrance byte described below.
+
+### Fixed: an empty ExAnimation section was read as corrupt
+
+Lunar Magic writes the 8-byte section header even for a level with no animation.
+This importer decoded the empty payload as an animation and rejected it, so every
+file whose level had no ExAnimation failed - which is most of them. An empty payload
+now means "none" and leaves any existing animation alone.
+
+That was found by importing the fixtures rather than by reasoning about them, and it
+is the same shape as the empty-section-5 bug fixed earlier: a section that is present
+but carries nothing.
+
+## Section 5 import refuses a file Lunar Magic wrote
+
+`import_level` rejects a record when bytes 5 or 6 are non-zero, on the reasoning
+that they belong to Lunar Magic's dynamically allocated tables and dropping them
+would lose data.
+
+Lunar Magic's own export of level 1 in `hack.smc` trips that check:
+
+```
+record: 01 00 a7 42 52 01 00 00
+        id=0x0001
+        byte2=0xa7  byte3=0x42  byte4=0x52    <- the three lanes
+        byte5=0x01  byte6=0x00                <- what this repo reads as dyn_86/dyn_8b
+        byte7=0x00
+```
+
+So a `.mwl` produced by the reference implementation cannot be imported here.
+
+### The byte-5 reading is probably wrong
+
+Byte 5 is zero for entrance `0x1cb` and `0x01` for entrance `0x001`. Those two
+entrances differ in one documented way: `0x001` uses Lunar Magic's "X/Y position
+method 2" (`$05FE00` bit 6), and it is also the one entrance in 512 where Lunar
+Magic's byte 4 differs from the ROM lane - `0x52` where the lane holds `0x72`.
+
+So byte 5 is non-zero exactly when method 2 is in use, which reads more like
+method-2 position data than like a dynamically allocated table. If that is right,
+the refusal is guarding a field whose meaning is not understood, and it blocks
+valid files while doing so.
+
+### Tried to make the over-read visible with the RATS tag, and the check does not work
+
+Since the cause is unidentified, the plan was to at least warn: compare the parsed
+stream against the block's declared size and tell the user when the parser has run
+past it.
+
+It does not work as a warning. Run over all 512 levels of `hack.smc` it flags
+**77**, against five verified by hand. Many of the flagged levels declare zero bytes
+of stream, which means the tag read is not the layer-1 data's tag at all - levels
+whose data is shared between levels point into a block that does not start where the
+assumption expects.
+
+A warning that fires on 77 levels when five are real is noise, and noise in a status
+bar is worse than silence: it trains the user to ignore it. So the check was removed
+rather than shipped.
+
+What that leaves is the bug documented and unfixed, with a fourth approach recorded as
+a dead end alongside the three before it.
+
+### The refusal invariant now holds for the sections that actually fail
+
+`import_level` promises a refusal leaves the caller's buffer untouched. That held for
+sections 4 and 5, was broken for section 7, and section 7 is now decoded up front.
+
+**It is not fully held.** Sections 1, 2, 3, 6 and 8 still decode where they are
+written, and each sits after at least one earlier write, so a failure there would
+leave those writes behind.
+
+No case was found that triggers it. Zeroing a Layer 1 or sprite payload does not
+fail - the parser accepts a degenerate stream - so the residual risk is unexercised
+rather than demonstrated. Refactoring all five up front would be mechanical, but
+doing it without a failing test to check against is the kind of change this session
+has had cause to distrust.
+
+What is fixed is the case that occurs in practice: Lunar Magic's files, which fail on
+section 7 for 40 of 57 tested.
+
+### Why it is not fixed by relaxing the check
+
+Accepting byte 5 would mean writing it somewhere, and there is nowhere identified to
+write it. The refusal at least leaves the ROM unchanged and says why.
+
+What would settle it is a Lunar Magic export of a level using X/Y position method 2
+for a secondary entrance, compared against the same entrance's ROM bytes - the
+comparison that would also decode the byte-4 transform, which is still unknown.

@@ -918,6 +918,18 @@ pub fn import_level(
         return Err(MwlError::BadLevelNumber(target_level));
     }
 
+    // Section 7 is decoded here rather than where it is written, for the same
+    // reason as sections 4 and 5. It sits late in the write order - after Layer 1,
+    // Layer 2, sprites and ExAnimation - so a section that fails to decode left
+    // those writes behind. Lunar Magic's own files fail here, since its section is
+    // a 32-byte 16-word record where this importer expects its own encoding.
+    let exgfx_section = if mwl.sections[SECTION_EXGFX_BYPASS].is_empty() {
+        None
+    } else {
+        let (_, _, payload) = decode_section(SECTION_EXGFX_BYPASS, &mwl.sections[SECTION_EXGFX_BYPASS])?;
+        Some(exgfx::decode_mwl_section(payload)?)
+    };
+
     // Section 4 is validated here rather than where it is written, so a refusal
     // cannot leave the earlier steps' writes behind.
     let palette_payload = if mwl.sections[SECTION_PALETTE].is_empty() {
@@ -1039,14 +1051,22 @@ pub fn import_level(
         let section = &mwl.sections[SECTION_EXANIMATION];
         if !section.is_empty() {
             let (_, _, payload) = decode_section(SECTION_EXANIMATION, section)?;
-            let (anim, _) = exanimation::decode_animation(payload).map_err(MwlError::BadExAnimation)?;
-            let mut data = match ExAnimationData::parse(rom_bytes) {
-                Ok(d) => d,
-                Err(exanimation::ExAnimError::NotFound) => ExAnimationData::default(),
-                Err(e) => return Err(MwlError::BadExAnimation(e)),
-            };
-            data.levels.insert(target_level as u16, anim);
-            data.write_to_rom(rom_bytes, header_offset).map_err(MwlError::BadExAnimation)?;
+            // Lunar Magic writes the 8-byte section header even for a level with
+            // no animation, so an empty payload means "none", not a corrupt block.
+            // Decoding it as an animation rejected every Lunar Magic file whose
+            // level had no ExAnimation, which is most of them. Skipping the write
+            // leaves any animation already in the ROM alone.
+            if !payload.is_empty() {
+                let (anim, _) =
+                    exanimation::decode_animation(payload).map_err(MwlError::BadExAnimation)?;
+                let mut data = match ExAnimationData::parse(rom_bytes) {
+                    Ok(d) => d,
+                    Err(exanimation::ExAnimError::NotFound) => ExAnimationData::default(),
+                    Err(e) => return Err(MwlError::BadExAnimation(e)),
+                };
+                data.levels.insert(target_level as u16, anim);
+                data.write_to_rom(rom_bytes, header_offset).map_err(MwlError::BadExAnimation)?;
+            }
         }
     }
 
@@ -1054,10 +1074,9 @@ pub fn import_level(
     // Insert the referenced ExGFX files and install the bypass record for
     // the target level. An empty section (old .mwl files) means "no data".
     {
-        let section = &mwl.sections[SECTION_EXGFX_BYPASS];
-        if !section.is_empty() {
-            let (_, _, payload) = decode_section(SECTION_EXGFX_BYPASS, section)?;
-            let (bypass, files) = exgfx::decode_mwl_section(payload)?;
+        if let Some((bypass, files)) = &exgfx_section {
+            let bypass = *bypass;
+            let files = files.clone();
             if !files.is_empty() {
                 let mut data = exgfx::ExGfxData::parse(rom_bytes);
                 for (index, raw) in files {
@@ -2324,3 +2343,36 @@ mod lm_palette_tests {
     }
 }
 
+
+/// Pin what importing a real Lunar Magic file does today.
+///
+/// This is a canary, not an endorsement. Most Lunar Magic files do NOT import -
+/// measured over 57 of them, 2 succeed. The dominant cause is section 7: Lunar
+/// Magic writes a 32-byte 16-word GFX bypass record and this editor expects its own
+/// encoding with a leading flag byte.
+///
+/// If section 7 support is added, this test fails, and that is the point: the
+/// numbers in docs/known_bugs.md are then stale and should be re-measured rather
+/// than left describing a limitation that no longer exists.
+#[test]
+#[ignore]
+fn importing_a_lunar_magic_file_today() {
+    let dir: String = std::env::var("CARGO_MANIFEST_DIR").unwrap()
+        .trim_end_matches("crates/smwe-rom").to_string();
+    let raw0 = std::fs::read(std::env::var("ROM_PATH").unwrap()).unwrap();
+    let hdr = if raw0.len() % 0x400 == 0x200 { 0x200 } else { 0 };
+
+    // Level 0x105's file is the one that exercises section 7: its bypass record is
+    // non-empty, so Lunar Magic writes all 32 bytes.
+    let bytes = std::fs::read(format!("{dir}/tests/fixtures/lm371_level_0105.mwl")).unwrap();
+    let file = MwlFile::decode(&bytes).unwrap();
+    assert!(!file.sections[SECTION_EXGFX_BYPASS].is_empty(),
+        "fixture should carry a bypass record");
+
+    let mut raw = raw0.clone();
+    let err = import_level(&mut raw, &file, 0x77, hdr).unwrap_err();
+    // Whatever the exact wording, the outcome is a refusal, and the ROM must be
+    // untouched - that part is the contract this repo holds itself to.
+    assert_eq!(raw, raw0, "a refused import must leave the ROM unchanged");
+    eprintln!("importing LM's level-0105 file is refused with: {err}");
+}

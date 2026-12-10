@@ -298,3 +298,97 @@ This is worth more than a fix would be: the exported `.mwl` carries bytes that a
 not level data on five levels in twelve, and the editor's own object view of those
 levels is reading past the end. Lunar Magic tolerates the file on import, so nothing
 breaks today, but the parser is wrong and that is now on the record.
+
+## The palette IS a function of the header indices - my earlier test asked the wrong question
+
+Levels sharing identical header indices export **byte-identical** palettes:
+
+```
+(0,0,0,0): 21 levels -> IDENTICAL output
+(7,0,0,0):  3 levels -> IDENTICAL output
+```
+
+Across the shared-palette levels sampled, no group with the same indices produced
+different bytes. So the four indices do determine the output.
+
+That reframes an earlier negative result. This file reported "no row driven by any
+single index", and it was read as evidence the indices might not matter. It does not
+show that. Testing whether one index drives one row is a question about whether the
+composition is separable - and finding it is not separable says nothing about
+whether the indices are the input. They are.
+
+So the shape of the problem is narrower than it was: the palette is a function of
+`(bg, fg, spr, back)`, not a function of the indices plus unknown factors. What is
+unknown is the function, and two observed groups is not enough to derive it.
+
+What would help is more *distinct* index combinations with their exports - the 21
+levels sharing `(0,0,0,0)` add one data point between them, while 21 different
+combinations would add 21.
+
+## 84 index combinations produce 15 palettes, and nothing groups them cleanly
+
+Collected one export per distinct header-index combination: **84 combinations**
+across the 498 shared-palette levels of `hack.smc`.
+
+They produce only **15 distinct palettes**. So the indices are far from a basis for
+the output - most combinations share one.
+
+Testing whether any subset explains it:
+
+| grouping | groups | largest group holds |
+|---|---|---|
+| `bg` alone | 8 | 6 distinct palettes |
+| `fg` alone | 8 | 7 |
+| `spr` alone | 6 | 8 |
+| `back` alone | 8 | 7 |
+| any pair | 28-41 | 4-5 |
+
+A grouping explains the output only if every palette lands entirely inside one
+group. None does, for any single index or any pair.
+
+The largest palette covers **50 levels**, spanning combinations that agree on `bg`
+and differ on everything else:
+
+```
+(0,0,0,5) (0,0,0,6) (0,1,0,1) (0,1,2,7) (0,1,3,2) (0,4,5,7) ...
+```
+
+while `(0,0,0,0)` alone gets a palette of its own. So `bg` correlates with the
+largest group without determining it.
+
+### What this does and does not settle
+
+It does not settle the composition rule, and it corrects the previous section's
+enthusiasm. "Identical indices give identical output" is true and was worth
+knowing, but it is equally true of any deterministic function of *something else*
+that happens to correlate with the indices. With 84 combinations mapping onto 15
+palettes and no separable grouping, the header indices are not the whole story.
+
+What the sample does give: the output space is 15 values, not 84, which rules out
+any rule needing the full index tuple. Finding the actual inputs needs levels whose
+headers differ in one place while the rest of the level is held constant - which
+this ROM does not contain, since no two levels differ in exactly one index.
+
+## The palette does not come from the header alone
+
+Tested the rest of the 5-byte level header as a predictor, on the same 84 exports.
+A predictor would put each palette entirely inside one group, so the useful figure
+is the largest group:
+
+| candidate input | groups | largest group |
+|---|---|---|
+| `sprite_gfx` (byte 2 low nibble) | 13 | 6 palettes |
+| byte 2 high nibble | 11 | 6 |
+| full byte 2 | 30 | 5 |
+| byte 4 | 39 | 4 |
+
+None reaches 1. Combined with the palette-index results above - 84 combinations onto
+15 palettes, no single index or pair separable - the header is not where the
+composition comes from.
+
+What is left is that the palette depends on something about the level beyond its
+header: the tileset, the graphics, or the content itself. None of those has been
+tested because each needs a comparison this ROM cannot supply - two levels differing
+in one property while sharing all the others.
+
+Recorded so the next person does not re-run these groupings.
