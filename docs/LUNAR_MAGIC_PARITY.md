@@ -9,6 +9,26 @@ Status legend: ✅ Done · 🟡 Partial · ⛔ Missing · N/A Not a Lunar Magic 
 **Verification note (2026-09-15):** the gap list below was validated item-by-item against real Lunar Magic (FuSoYa's version changelogs, help-file-derived docs, SnesLab wiki). Three previously-listed "gaps" turned out not to be Lunar Magic features at all and were cut: a user-facing ASM insertion tool (that's Asar's job), custom sprite insertion (that's PIXI's job), and novel custom block behavior via ASM hooks (needs ASM insertion, which isn't LM) — same treatment as the player-palette editor, cut 2026-09-11. Treat remaining ⛔ rows as "not found by grep," not proven absent — re-verify with a grep/read before relying on a row for planning if it's been a while since the file was touched. The three areas this note once listed as "not yet cross-checked in depth" have since been checked and are covered, so they are no longer outstanding: layer 3 tide/water settings are decoded in `crates/smwe-rom/src/layer3.rs` and edited by the per-level "Layer 3 Settings" dialog; direct Map16 import/export reads Lunar Magic's own 1.90+ `LM16` container as well as raw `Map16Page.bin` (`level_editor/map16_file.rs`), the separate MWL section 8 being an editor-native addition rather than the file format; and player graphics was cut 2026-09-11 as not a Lunar Magic feature. (ROM search/analysis is now covered: PR #4 added ROM-wide cross-reference search — "find all references" for sprites, objects, tiles, music, and exits.)
 
 
+### A note on the "Verified by ..." claims in the rows below
+
+Several rows end with "Verified by real-ROM ignored tests". Those tests exist and
+are named, but **they cannot currently be run against the ROM in this tree.**
+`hack.smc` is a 2 MB Lunar Magic hack and many of those tests assert vanilla
+facts, so they fail: 27 of 69 in `smwe-rom` and 4 of 12 in `smw-editor`. `smw.smc`
+is not a substitute - its SNES header at `0xFFC0` is all `0xFF`, so it is a stub.
+
+So treat those claims as "verified when written, not reproducible here" rather
+than as something you can re-run and confirm today. See `docs/known_bugs.md` for
+the failure messages and why each one is environmental.
+
+Run the ROM crate directly, not the workspace: `cargo test --workspace --
+--ignored` stops at the first failing crate, so the ROM crate's tests never run
+under it.
+
+```
+ROM_PATH=$PWD/hack.smc cargo test -p smwe-rom --lib -- --ignored
+```
+
 ### How to read the 🟡 markers
 
 "Partial" covers five very different situations, and only one of them is work
@@ -28,9 +48,11 @@ this editor can do. Each 🟡 row is tagged with which it is:
   This tag used to also say the formats "are not in this repository". That was
   true when written and is no longer: two community specifications were found and
   are captured in `docs/reference/lm_mwl_sections_4_5.md`, and MWL section 5 was
-  implemented from them. What blocks section 4 now is narrower than a missing
-  spec - the two sources disagree on one byte ordering, and no source available
-  here settles which is right. See "What would unblock what is left" above.
+  implemented from them. Section 4 was then settled by a third source that
+  measures Lunar Magic's own ROM writes rather than quoting a spec - see
+  `docs/reference/lm_pipedream_contract.md` - and is implemented in both
+  directions. What section 4 needed was never a missing document, it was a
+  measurement.
 - **`[band objects]`** — a real editor-side gap, but a narrow one: the
   surrounding feature is finished and only the part that needs an encoding this
   repo does not know is missing. Currently this is placing objects below row 31
@@ -50,12 +72,19 @@ this editor can do. Each 🟡 row is tagged with which it is:
 
   **It is still not implemented, because the encoding is not pinned.** Only ext
   01's is: section 9c gives `screen := b1 & 0x1F`, leaving `b2 & 0x0F` as the
-  band. ext 03's is not. And the 28 non-zero X nibbles in `hack.smc` run
-  3, 15, 0, 4, 9 - not monotonic - and two levels share the same four-entry
-  tail, so they read as unused screen-jump bytes rather than real bands. If they
-  are not bands, writing markers there corrupts levels that are fine today, which
-  is worse than the loss the clamp currently causes. Settling it needs one Lunar
-  Magic export of a known-tall level.
+  band. ext 03's is not, and a band mechanism that handles one of its two
+  carriers is not the mechanism.
+
+  Whether the 28 non-zero X nibbles in `hack.smc` are bands at all is
+  **unknown**. An earlier revision of this note claimed they were "not
+  monotonic" and repeated across two levels. Neither argument holds: an object
+  stream is written in placement order rather than row order, and a derived
+  level shares entries by definition. So they could be real bands below row 31.
+
+  Not implementing anyway is a decision under uncertainty, not a finding. One
+  branch writes corruption into levels that are fine today, which is worse than
+  the loss the clamp causes; the other branch preserves data that may or may not
+  be there. Settling it needs one Lunar Magic export of a known-tall level.
 
   What *is* verified is that Lunar Magic has custom level heights - the
   32-entry height LUT was recovered from `LmLevelEntry.Height.cs` and matches
@@ -114,25 +143,28 @@ version has to say what is left rather than repeat what has been cleared.
 
 ### What would unblock what is left
 
-One file settles everything that is still open. It is worth more than any
-further investigation I can do from here, because each question below is about
-a byte ordering that no source on the public web records and that nothing in
-this repository can be derived from.
+This section used to say one `.mwl` export would settle everything open, and
+that section 4 was unimplemented pending it. **Both halves are out of date.**
+Section 4 is implemented in both directions, and it was settled by a measured
+source rather than by a file: every entry Lunar Magic's own `$0EF600` table names
+in `hack.smc` points at 514 bytes whose 257 words all have bit 15 clear, as
+BGR555 requires, behind a RATS tag whose size field reads 513. That put the back
+area colour at the FIRST word and showed the `.mwl` payload mirrors the ROM. See
+`docs/reference/lm_pipedream_contract.md`.
 
-**What to produce: one `.mwl`, exported by Lunar Magic, of a level that has BOTH
-a custom palette AND at least one secondary exit.** Then compare its payload
-against the same level's palette in the ROM, not just against each other.
+What is genuinely open now, and what each would take:
 
-| Question | What the file answers |
+| Still open | What would unblock it |
 |---|---|
-| MWL section 4 (palette) | Which end of the 257-colour dump is the back area colour. The two specs disagree (first vs final) and may both be right about different artifacts: one describes the ROM, the other describes the `.mwl`. Writing it the wrong way round silently recolors the backdrop |
-| Section 4's model | Whether the `.mwl` payload is a copy of the ROM palette or a separate arrangement. This repo's `CustomPalette` is 36 colours; LM's is 257, so section 4 needs a new model regardless |
-| MWL section 5's destination | Whether the exported destination byte is present, or whether Lunar Magic leaves the `$05F800` lane implied by the level ID |
+| Band objects (rows past 31) | One Lunar Magic export of a level **known to be tall**, or a look at a tall hack's object stream. The question is whether the 28 non-zero X nibbles in `hack.smc` are bands. Nothing here can settle it: Lunar Magic keeps the level height in its own per-level byte and this repo cannot read it, and ext 03's band bits are not documented by any source found |
+| MWL section 5 export | The dynamically allocated tables at `read3($05DC86)` / `read3($05DC8B)`. On `hack.smc` those bytes decode to 65816 code, not a pointer, so the spec's address is not reliable and a faithful record cannot be written. A Lunar Magic export of a level with secondary exits would show what the bytes actually hold |
+| Six `[runtime ASM]` rows | Lunar Magic's runtime patches. The editor authors and previews this data correctly and deliberately emits no machine code, so these are not editor gaps |
+| 31 real-ROM tests | A **vanilla** SMW ROM. `hack.smc` is a 2 MB hack and `smw.smc` is a stub whose SNES header at `0xFFC0` is all `0xFF`. See `docs/known_bugs.md` |
 
-A single `.mwl` answers all three, because they are all questions about byte
-order in the same export. Until it exists, section 4 stays unimplemented rather
-than guessed at: a plausible wrong format is worse than an honest "not
-implemented", because these bytes would be written into a user's ROM.
+The common shape: each needs an artifact or an observation from Lunar Magic
+itself, not more reading. Reading has been exhausted - the file citations,
+screenshots, identifiers, disassembly symbols, numeric constants, status markers,
+tags and verification claims in this document have all been checked.
 
 ## Level Editing
 

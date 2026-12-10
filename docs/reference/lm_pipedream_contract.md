@@ -143,34 +143,66 @@ properly - skipping the 59 unused all-zero level slots and treating ext 0 as
 the 4-byte exit record it is - finds **28 ext 01s with a non-zero X nibble**,
 across levels `0x66`, `0x6d`, `0x110`, `0x12d`, `0x137` and `0x15e`.
 
-If the X nibble were a band, those would be real geometry below row 31. Two
-things argue against it:
+If the X nibble were a band, those would be real geometry below row 31.
 
-- **The bands are not monotonic.** Level `0x66` has ext 01s in the order
-  `(screen 6, nibble 3)`, `(2, 15)`, `(31, 0)`, `(16, 4)`, `(1, 9)`. A level
-  descending through bands would go 0, 4, 9, 15 - not 3, 15, 0, 4, 9.
-- **Levels `0x66` and `0x110` share the same tail** - `(2,15)`, `(31,0)`,
-  `(16,4)`, `(1,9)` - with `0x66` carrying one extra entry at the front. That
-  looks like a copied level structure, not six independent tall levels.
+**Whether they are is genuinely unknown, and an earlier revision of this file
+overclaimed.** It listed two things "arguing against" the band reading. Neither
+holds up:
 
-So the likelier reading is that ext 01 here is a plain screen jump whose X
-nibble LM does not use, which is what this repo already assumes.
+- *"The bands are not monotonic"* - level `0x66`'s ext 01s run
+  `(screen 6, nibble 3)`, `(2, 15)`, `(31, 0)`, `(16, 4)`, `(1, 9)`. An object
+  stream is written in **placement order**, not row order, so a level using
+  bands could easily produce that sequence. It is not evidence.
+- *"Levels `0x66` and `0x110` share the same tail"* - `(2,15)`, `(31,0)`,
+  `(16,4)`, `(1,9)`, with `0x66` carrying one extra entry. A copied or derived
+  level would share entries by definition. Also not evidence.
 
-### Why band tracking is not implemented
+What the ROM does not settle either way: whether those levels are tall at all.
+Lunar Magic keeps the height in its own per-level byte, and nothing here can read
+it, so "a band-13 object means row 416" cannot be checked against the level's
+actual height.
 
-Screen-jump re-derivation on save is deliberate and the contract asks for
-generally. Adding band tracking on top would be a coin flip with two bad
-outcomes:
+So the likeliest reading is unresolved. What this repo assumes - ext 01 is a
+plain screen jump whose X nibble goes unused - is an assumption, not a finding.
 
-- If the X nibble **is** a band and tracking stays out, editing such a level
-  loses it. Current behaviour.
-- If the X nibble **is not** a band and tracking goes in, every one of those 28
-  instances gets a band marker LM never intended - which is corruption, not
-  loss.
+### Why band objects are not implemented
 
-The second is worse than the first, so the clamp and the drop stay. This is the
-same rule the MWL palette followed: an unverified byte layout is not worth
-writing into a user's ROM.
+There are **two different operations** here, and an earlier revision of this file
+ran them together. Telling them apart matters, because they have opposite risk
+profiles:
+
+**Authoring** - placing a new object below row 31, which means writing a band
+marker into the stream. This is the unsafe one. If the nibble turns out not to be
+a band, every marker written is a band marker Lunar Magic never intended, and the
+level breaks. It stays clamped.
+
+**Preservation** - reading an existing ext 01 and writing its nibble back
+unchanged. This is safe *either way*: if the nibble is a band it is preserved,
+and if it is not, it is written back exactly as it was found. It cannot corrupt a
+level that is fine today.
+
+So the honest position is narrower than "not implemented":
+
+- Authoring below row 31 is out. It needs the encoding pinned, and it is not.
+- Preservation is also out, but for a different reason - not risk, but that it is
+  not separable from authoring in this codebase. `from_object_layer` consumes ext
+  01 to update `current_screen` and discards it, and `serialize_layer1_bytes`
+  rebuilds the stream from object positions, re-deriving screen jumps. Keeping ext
+  01 verbatim would mean emitting it at its original stream position *and*
+  re-deriving jumps from positions, which can produce two markers for one
+  transition. That needs a real design, not a patch.
+
+Note the risk asymmetry, though: preservation has no downside, so if someone
+wants band support and cannot wait for the encoding to be pinned, preservation is
+the half worth doing first. It is the half that cannot make things worse.
+
+Note this is a decision under uncertainty, not a conclusion that bands are
+absent. They may well be present in those 28 instances. What decides it is that
+one branch of the coin flip writes corruption into a ROM that is fine today.
+
+There is also an independent reason the feature is incomplete regardless of the
+above: ext 03's encoding cannot be pinned at all, and a band mechanism that
+handles one of its two carriers is not the mechanism.
 
 What would settle it: one Lunar Magic export of a level known to be tall, or a
 look at a tall hack's object stream. Until then this is recorded, not fixed.
