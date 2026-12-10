@@ -169,8 +169,8 @@ pub enum MwlError {
     BadBackgroundSize(usize),
     #[error("Layer 2 background words use mixed high bytes; vanilla levels use a single page")]
     MixedBackgroundHighByte,
-    #[error("Section {0} is not supported by this importer yet")]
-    UnsupportedSection(usize),
+    #[error("{1} section is not supported by this importer; the ROM was left unchanged")]
+    UnsupportedSection(usize, &'static str),
     #[error("Layer {0} payload is too short for its header")]
     ShortLayerPayload(u8),
     #[error("Level number {0:#X} is out of range")]
@@ -600,6 +600,17 @@ pub fn import_level(
         return Err(MwlError::BadLevelNumber(target_level));
     }
 
+    // Sections 4 and 5 are not modelled, so refuse before writing anything:
+    // every later step mutates `rom_bytes`, and bailing out afterwards would
+    // leave a half-imported level in the user's ROM. Lunar Magic always writes
+    // a palette section, so this is the common case for a real LM file, not an
+    // exotic one.
+    for (i, name) in [(SECTION_PALETTE, "palette"), (SECTION_SECONDARY_ENTRANCES, "secondary entrances")] {
+        if !mwl.sections[i].is_empty() {
+            return Err(MwlError::UnsupportedSection(i, name));
+        }
+    }
+
     // --- Section 0: secondary header ---
     let info = decode_level_info(&mwl.sections[SECTION_LEVEL_INFO])?;
     for (i, table) in SECONDARY_HEADER_TABLES.iter().enumerate() {
@@ -738,14 +749,6 @@ pub fn import_level(
                 rom_data.levels.insert(target_level as u16, objects);
             }
             rom_data.write_to_rom(rom_bytes, header_offset).map_err(MwlError::BadDirectMap16)?;
-        }
-    }
-
-    // --- Sections 4, 5: unsupported in v1 ---
-    for (i, name) in [(SECTION_PALETTE, "palette"), (SECTION_SECONDARY_ENTRANCES, "secondary entrances")] {
-        if !mwl.sections[i].is_empty() {
-            let _ = name;
-            return Err(MwlError::UnsupportedSection(i));
         }
     }
 
@@ -1167,6 +1170,36 @@ mod tests {
             Err(crate::level::dimensions::LevelHeightError::NotFound) => {}
             Err(e) => panic!("unexpected parse error: {e:?}"),
         }
+    }
+
+    /// `import_level` used to check for unsupported sections 4 and 5 at the
+    /// END, after heights, background, ExAnimation, ExGFX and Direct Map16 had
+    /// already been written into the caller's buffer.
+    ///
+    /// This was latent rather than user-visible: the one production caller uses
+    /// `?`, so the failure propagated before the ROM reached disk. It is still
+    /// worth pinning down, because a function that mutates its argument and
+    /// then fails is a trap for the next caller that does not discard the
+    /// buffer.
+    #[test]
+    #[ignore]
+    fn rejected_import_leaves_rom_untouched() {
+        let rom_path = std::env::var("ROM_PATH").expect("set ROM_PATH");
+        let rom = test_rom().unwrap();
+        let mut mwl = export_level(&rom, 0x105).unwrap();
+
+        // What Lunar Magic always writes: a non-empty palette section.
+        mwl.sections[SECTION_PALETTE] = encode_section(SECTION_PALETTE as u32, 0x00C600, &[0u8; 0x20]);
+
+        let before = std::fs::read(&rom_path).unwrap();
+        let mut bytes = before.clone();
+        let err = import_level(&mut bytes, &mwl, 0x105, 0);
+
+        assert!(
+            matches!(err, Err(MwlError::UnsupportedSection(_, "palette"))),
+            "expected UnsupportedSection, got {err:?}"
+        );
+        assert_eq!(bytes, before, "a rejected import modified the ROM anyway");
     }
 
     fn round_trip_level(level_num: u32) {

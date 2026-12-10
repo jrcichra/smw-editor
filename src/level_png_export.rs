@@ -79,14 +79,20 @@ pub fn render_level_png(rom_bytes: &[u8], level: u16, opts: &LevelPngOptions) ->
     // The canvas is sized from the level's own length. Falling back to the WRAM
     // table would pad a short level with empty screens.
     let header = level_header(rom_bytes, level);
-    render_level_png_from_cpu(&mut cpu, opts, header.map(|h| h.screens).unwrap_or_default(), header.map(|h| h.backdrop))
+    render_level_png_from_cpu(
+        &mut cpu,
+        opts,
+        header.map(|h| h.screens).unwrap_or_default(),
+        header.map(|h| h.height_tiles).unwrap_or(27),
+        header.map(|h| h.backdrop),
+    )
 }
 
 /// Render from an already-loaded [`Cpu`]: same pipeline as
 /// [`render_level_png`], for callers that set up emulator state (e.g. the
 /// "Special World Passed" view flag) before the game's level init ran.
 pub fn render_level_png_from_cpu(
-    mut cpu: &mut Cpu, opts: &LevelPngOptions, screens: u32, backdrop: Option<[u8; 3]>,
+    mut cpu: &mut Cpu, opts: &LevelPngOptions, screens: u32, height_tiles: u32, backdrop: Option<[u8; 3]>,
 ) -> Result<LevelPng> {
     let level_mode = cpu.mem.load_u8(0x1925);
     let vertical = cpu.mem.load_u8(0x5B) & 1 != 0;
@@ -98,7 +104,8 @@ pub fn render_level_png_from_cpu(
     // A caller that has not loaded the level's header yet gets the WRAM
     // reservation, which is the best available guess.
     let screens = if screens > 0 { screens } else { wram_block_screens(vertical, has_layer2) };
-    let (width, height) = if vertical { (32 * 16, screens * 16 * 16) } else { (screens * 16 * 16, 27 * 16) };
+    let (width, height) =
+        if vertical { (32 * 16, screens * 16 * 16) } else { (screens * 16 * 16, height_tiles.max(1) * 16) };
 
     // Fill the canvas with the level's backdrop instead of leaving it black.
     //
@@ -232,6 +239,45 @@ mod tests {
     #[test]
     fn level_count_matches_smw_translevel_range() {
         assert_eq!(LEVEL_COUNT, 0x200);
+    }
+
+    /// An edit must reach the rendered image, not just round-trip in memory.
+    /// Every other check in this repo compares bytes before and after a write;
+    /// none compares pixels, so a feature could store its data somewhere the
+    /// render never reads and still pass.
+    ///
+    /// Custom level height is the clearest case: the editor's canvas honours
+    /// it (`LevelProperties::screen_dimensions_in_tiles`), and the export used
+    /// to hardcode 27 tiles regardless, so the two disagreed.
+    #[test]
+    #[ignore]
+    fn custom_level_height_changes_the_export() {
+        let rom_path = std::env::var("ROM_PATH").expect("set ROM_PATH");
+        let level = 0x105u16;
+        let before = std::fs::read(&rom_path).unwrap();
+        let opts = LevelPngOptions::default();
+
+        let vanilla = render_level_png(&before, level, &opts).expect("render vanilla");
+        assert_eq!(vanilla.height, 27 * 16, "vanilla horizontal level is 27 tiles tall");
+
+        use smwe_rom::level::dimensions::{LevelHeightError, LevelHeights};
+        let mut heights = match LevelHeights::parse(&before) {
+            Ok(h) => h,
+            Err(LevelHeightError::NotFound) => LevelHeights::default(),
+            Err(e) => panic!("height read failed: {e}"),
+        };
+        let taller = 40u16;
+        heights.set(level, taller, vanilla.width / (16 * 16)).expect("set height");
+        let mut edited = before.clone();
+        heights.write_to_rom(&mut edited, smwe_rom::rom_expansion::smc_header_offset(&before)).expect("write");
+
+        let after = render_level_png(&edited, level, &opts).expect("render edited");
+        assert_eq!(
+            after.height as u32,
+            taller as u32 * 16,
+            "the export ignored the custom height the editor's canvas honours"
+        );
+        assert_eq!(after.width, vanilla.width, "only the height should change");
     }
 
     /// Real-ROM render test (ignored by default; run with

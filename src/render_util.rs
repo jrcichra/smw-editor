@@ -136,6 +136,9 @@ pub fn wram_block_screens(vertical: bool, has_layer2: bool) -> u32 {
 pub struct LevelHeader {
     /// Screens the level actually spans (`level_length + 1`).
     pub screens: u32,
+    /// Height in tiles. Vanilla 27 for a horizontal level unless the level has
+    /// a custom height stored, which the editor's canvas honours.
+    pub height_tiles: u32,
     /// Backdrop colour behind layers 1/2, resolved from the level's
     /// back-area index the same way the editor's central panel does.
     pub backdrop: [u8; 3],
@@ -180,7 +183,11 @@ pub fn level_header(rom_bytes: &[u8], level: u16) -> Option<LevelHeader> {
     }
     let raw = u16::from_le_bytes([body[addr], body[addr + 1]]);
     let rgb = egui::Color32::from(smwe_render::color::Abgr1555(raw));
-    Some(LevelHeader { screens: header.level_length() as u32 + 1, backdrop: [rgb[0], rgb[1], rgb[2]] })
+    // A custom height comes from the editor's own height block; the vanilla
+    // game ignores it, so it has to be read here rather than from WRAM.
+    let height_tiles =
+        smwe_rom::level::dimensions::LevelHeights::parse(body).map(|h| h.get(level) as u32).unwrap_or(27);
+    Some(LevelHeader { screens: header.level_length() as u32 + 1, height_tiles, backdrop: [rgb[0], rgb[1], rgb[2]] })
 }
 
 pub fn render_layer(cpu: &mut Cpu, bg: bool, width: u32, pixels: &mut [u8]) {

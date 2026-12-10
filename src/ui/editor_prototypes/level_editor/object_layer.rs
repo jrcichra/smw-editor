@@ -585,3 +585,53 @@ mod dm16_tests {
         assert!(back.objects.is_empty());
     }
 }
+
+#[cfg(test)]
+mod raw_format_tests {
+    use super::EditableObject;
+
+    /// Pin the vanilla 3-byte object entry, because it is the reason objects
+    /// cannot be placed below row 31. Bit layout, verified against the format
+    /// SMW writes:
+    ///
+    ///     byte0 = (new_screen << 7) | ((id & 0x30) << 1) | (y & 0x1F)
+    ///     byte1 = ((id & 0x0F) << 4) | (x & 0x0F)
+    ///     byte2 = settings
+    ///
+    /// Bits 6-5 of byte 0 carry the object ID's high bits, which leaves Y
+    /// exactly five bits: rows 0-31. Lunar Magic reaches rows 32+ with its
+    /// 32-row band objects (ext 01/03), which this editor does not write, so
+    /// `place_object_at` clamps to 31 instead of emitting an unsavable object.
+    ///
+    /// Both tests were mutation-checked. Note the `& 0x1F` mask itself cannot
+    /// be distinguished from `& 0x3F` here, because `screen_and_local_coords`
+    /// already refuses Y above 31, so `raw_bytes` never sees a larger value.
+    /// What is pinned is the rest of the layout (screen bit, the ID's high
+    /// bits, X and settings) and the refusal itself.
+    #[test]
+    fn vanilla_object_entry_bit_layout() {
+        let obj = EditableObject { x: 0x0A, y: 0x1F, id: 0x32, settings: 0x5C, is_extended: false, extended_id: 0 };
+
+        let (screen, raw_x, raw_y) = obj.screen_and_local_coords(false).unwrap();
+        assert_eq!((screen, raw_x, raw_y), (0, 0x0A, 0x1F));
+
+        let b = obj.raw_bytes(true, raw_x, raw_y);
+        // bit7 new-screen, bits6-5 from id 0x32 (0x30 << 1 => 0x60), bits4-0 y
+        assert_eq!(b[0], 0x80 | 0x60 | 0x1F, "byte 0 packs screen, id high bits and a 5-bit Y");
+        assert_eq!(b[1], (0x02 << 4) | 0x0A, "byte 1 packs the low id bits and X");
+        assert_eq!(b[2], 0x5C);
+    }
+
+    /// The Y limit the band-object gap rests on.
+    #[test]
+    fn y_above_31_is_refused_rather_than_truncated() {
+        let obj = EditableObject { x: 0, y: 32, id: 0, settings: 0, is_extended: false, extended_id: 0 };
+        assert!(
+            obj.screen_and_local_coords(false).is_err(),
+            "row 32 does not fit the 5-bit Y field and must be reported, not silently masked"
+        );
+
+        let ok = EditableObject { x: 0, y: 31, id: 0, settings: 0, is_extended: false, extended_id: 0 };
+        assert!(ok.screen_and_local_coords(false).is_ok());
+    }
+}
