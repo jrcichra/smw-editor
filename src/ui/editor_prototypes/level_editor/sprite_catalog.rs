@@ -222,8 +222,9 @@ pub(super) fn sprite_matches_search(id: u8, query: &str) -> bool {
 
     let hex = format!("{id:02X}").to_ascii_lowercase();
     let name = sprite_name(id);
+    let category = smwe_rom::sprite_categories::SpriteCategory::of(id).label();
     let q = query.to_ascii_lowercase();
-    if hex.contains(&q) || name.to_ascii_lowercase().contains(&q) {
+    if hex.contains(&q) || name.to_ascii_lowercase().contains(&q) || category.to_ascii_lowercase().contains(&q) {
         return true;
     }
     // Extra-bit variants (e.g. the LM v3.00 Secret Exit 2/3 goal tapes) are
@@ -355,4 +356,30 @@ mod tests {
         assert_eq!(preview_sprite_tileset(0x51), Some(14));
         assert_eq!(preview_sprite_tileset(0x0F), None);
     }
+}
+
+/// Flat colour-coded placeholder for sprite IDs that occupy no normal sprite
+/// slot (shooters, generators, cluster activators, ...). Running their INIT
+/// routine in a slot and reading OAM would render unrelated tiles, so the
+/// catalog shows this instead of garbage. See `SpriteCategory` for the ID
+/// ranges, which follow the vanilla dispatch in SMWDisX `bank_02.asm`
+/// (`CODE_02A88C`).
+pub(super) fn category_placeholder_image(category: smwe_rom::sprite_categories::SpriteCategory) -> egui::ColorImage {
+    use smwe_rom::sprite_categories::SpriteCategory::*;
+    let fill = match category {
+        Normal => egui::Color32::from_gray(60),
+        Shooter => egui::Color32::from_rgb(180, 110, 40),
+        Generator => egui::Color32::from_rgb(140, 80, 180),
+        Special => egui::Color32::from_rgb(50, 150, 140),
+        Cluster => egui::Color32::from_rgb(70, 110, 190),
+        Undefined => egui::Color32::from_gray(70),
+    };
+    let mut img = egui::ColorImage::filled([16, 16], fill);
+    let pixels = img.pixels_mut();
+    for i in 0..16usize {
+        for &(x, y) in &[(i, 0), (i, 15), (0, i), (15, i)] {
+            pixels[y * 16 + x] = egui::Color32::from_gray(25);
+        }
+    }
+    img
 }

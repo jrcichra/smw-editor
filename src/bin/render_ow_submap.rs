@@ -1,3 +1,4 @@
+use anyhow::Context;
 use std::{env, path::Path, sync::Arc};
 
 use image::{ImageBuffer, Rgb};
@@ -25,8 +26,12 @@ fn main() -> anyhow::Result<()> {
     let anim_ticks =
         args.iter().find_map(|a| a.strip_prefix("--anim-ticks=")).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
 
-    let raw = std::fs::read(rom_path).expect("cannot read smw.smc");
+    let raw = std::fs::read(rom_path).context("cannot read smw.smc")?;
     let rom_bytes = raw[smwe_rom::rom_expansion::smc_header_offset(&raw)..].to_vec();
+    // Validate before running the game's overworld init over it. `EmuRom` is a
+    // plain memory buffer and accepts anything, so without this an empty or
+    // truncated file rendered a blank map and exited 0.
+    smwe_rom::snes_utils::rom::Rom::new(rom_bytes.clone()).context("ROM image is not a valid SMW ROM")?;
 
     if args.iter().any(|a| a == "--dump-levels") {
         dump_levels(&rom_bytes);
@@ -84,7 +89,7 @@ fn main() -> anyhow::Result<()> {
         render_bg(&cpu.mem.vram, VRAM_L1_TILEMAP_BASE, l2_scroll_x, l2_scroll_y, 512, &cpu.mem.cgram, &mut pixels);
     }
 
-    let img = ImageBuffer::<Rgb<u8>, _>::from_raw(w, h, pixels).expect("image buffer");
+    let img = ImageBuffer::<Rgb<u8>, _>::from_raw(w, h, pixels).context("image buffer has the wrong size")?;
     let img = if let Some(spec) = args.iter().find_map(|a| a.strip_prefix("--l2-markers=")) {
         draw_l2_markers(&rom_bytes, img, spec)?
     } else {

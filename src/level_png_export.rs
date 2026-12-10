@@ -56,8 +56,12 @@ pub fn level_export_filename(level: u16) -> String {
 /// Shared by the export pipeline and the headless `render_level` binary
 /// (which needs the CPU for its `--inspect=` debug mode).
 pub fn load_level_cpu(rom_bytes: &[u8], level: u16) -> Result<Cpu> {
-    let rom_bytes = &rom_bytes[smwe_rom::rom_expansion::smc_header_offset(rom_bytes)..];
-    let mut emu_rom = EmuRom::new(rom_bytes.to_vec());
+    let body = &rom_bytes[smwe_rom::rom_expansion::smc_header_offset(rom_bytes)..];
+    // Validate before running the game's level init against it. `EmuRom` is a
+    // plain memory buffer and accepts anything, so without this an empty or
+    // mis-sized file silently produced a nonsense PNG instead of an error.
+    smwe_rom::snes_utils::rom::Rom::new(body.to_vec()).context("ROM image is not a valid SMW ROM")?;
+    let mut emu_rom = EmuRom::new(body.to_vec());
     emu_rom.load_symbols(include_str!("../symbols/SMW_U.sym"));
     let mut cpu = Cpu::new(CheckedMem::new(Arc::new(emu_rom)));
 
@@ -255,14 +259,8 @@ mod tests {
         // and so must real level content. (The first pixel is not a safe probe —
         // this level paints into the top-left corner.)
         let backdrop = header.backdrop;
-        assert!(
-            img.pixels.chunks_exact(3).any(|px| px == backdrop),
-            "backdrop colour should appear on the canvas"
-        );
-        assert!(
-            img.pixels.chunks_exact(3).any(|px| px != backdrop),
-            "rendered level must contain non-backdrop pixels"
-        );
+        assert!(img.pixels.chunks_exact(3).any(|px| px == backdrop), "backdrop colour should appear on the canvas");
+        assert!(img.pixels.chunks_exact(3).any(|px| px != backdrop), "rendered level must contain non-backdrop pixels");
 
         // PNG round-trip: encoded bytes decode back to the same dimensions.
         let png = level_png_bytes(&rom_bytes, 0x105, &LevelPngOptions::default()).expect("PNG encode level 0x105");

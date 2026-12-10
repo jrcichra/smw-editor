@@ -29,6 +29,7 @@ pub mod overworld;
 pub mod overworld_transfer;
 pub mod rom_expansion;
 pub mod snes_utils;
+pub mod sprite_categories;
 pub mod sprite_tweakers;
 pub mod table_file;
 pub mod tile_surface;

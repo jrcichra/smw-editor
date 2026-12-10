@@ -468,6 +468,18 @@ impl UiLevelEditor {
             return tex.clone();
         }
 
+        // Shooters, generators, special spawn commands and cluster activators
+        // occupy no normal sprite slot, so running their INIT routine in one
+        // and reading OAM renders unrelated tiles. Show a category swatch
+        // instead of garbage.
+        let category = smwe_rom::sprite_categories::SpriteCategory::of(sprite_id);
+        if !category.has_slot_preview() {
+            let image = super::sprite_catalog::category_placeholder_image(category);
+            let tex = ctx.load_texture(format!("sprite_preview_{sprite_id:02X}"), image, egui::TextureOptions::NEAREST);
+            self.sprite_preview_textures.insert(sprite_id, tex.clone());
+            return tex;
+        }
+
         let (mut image, mut best_score) =
             if let Some(preferred_tileset) = super::sprite_catalog::preview_sprite_tileset(sprite_id) {
                 let mut cpu_pref = self.cpu.clone();

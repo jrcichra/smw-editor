@@ -491,3 +491,45 @@ impl_color_palette!(SpecificOverworldColorPalette {
     [0x8..=0x8, 0x6..=0xF] => players,
     [0x8..=0x8, 0x1..=0x5] => wtf,
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `ColorPalettes::parse` reads eight fixed SNES addresses and had no test
+    /// at all, so a wrong size would have gone unnoticed until a palette
+    /// displayed wrong. Verified by mutation: changing one declared size from
+    /// `7 * 6` to `7 * 5` fails this test (35 vs 42).
+    ///
+    /// What it does NOT check: whether each address points at the right data.
+    /// Deliberately repointing an address elsewhere in the ROM still passes,
+    /// because a real SMW ROM is non-zero almost everywhere, so no threshold
+    /// discriminates. Catching an address error needs reference palette values,
+    /// which this repo does not have.
+    ///
+    /// Run with `ROM_PATH=/path/to/smw.smc cargo test -p smwe-rom --lib
+    /// -- --ignored color_palette_parse`.
+    #[test]
+    #[ignore]
+    fn color_palette_parse() {
+        let rom_path = std::env::var("ROM_PATH").expect("set ROM_PATH");
+        let rom = crate::SmwRom::from_file(rom_path).expect("parse ROM");
+        let palettes = ColorPalettes::parse(&rom.rom, &rom.levels).expect("parse palettes");
+
+        // Counts must match the sizes declared in `parse`.
+        assert_eq!(palettes.players.len(), 4 * 0x14 / 2, "player palette");
+        assert_eq!(palettes.ow_layer1.len(), 7 * 6, "overworld BG palette count");
+        assert_eq!(palettes.ow_layer3.len(), 8 * 2, "overworld layer 3 count");
+        assert_eq!(palettes.ow_sprite.len(), 7 * 7, "overworld sprite count");
+        assert_eq!(palettes.wtf.len(), (0xD - 0x4 + 1) * (0x7 - 0x2 + 1), "level misc count");
+        assert_eq!(palettes.lv_animated.len(), 8, "level animated colour count");
+
+        // Real palette data, not padding. Every overworld BG palette must hold
+        // at least one non-black colour.
+        let black = palettes.ow_layer1.iter().filter(|&&c| c.0 == 0).count();
+        assert!(
+            black < palettes.ow_layer1.len(),
+            "every overworld BG palette decoded to black; the addresses are probably wrong"
+        );
+    }
+}

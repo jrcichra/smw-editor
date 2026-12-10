@@ -1,8 +1,10 @@
 use std::{env, path::Path};
 
+use anyhow::Context;
+
 use smw_editor::level_png_export::{level_png_bytes, load_level_cpu, LevelPngOptions};
 use smwe_emu::Cpu;
-fn main() {
+fn main() -> anyhow::Result<()> {
     let args: Vec<String> = env::args().collect();
     let level = args
         .iter()
@@ -21,7 +23,7 @@ fn main() {
         Some((x.parse::<u32>().ok()?, y.parse::<u32>().ok()?))
     });
 
-    let raw = std::fs::read(rom_path).expect("cannot read ROM");
+    let raw = std::fs::read(rom_path).context("cannot read ROM")?;
 
     // The pixel data comes from the shared library pipeline so the binary and
     // the File-menu export can never drift apart.
@@ -31,15 +33,16 @@ fn main() {
         include_layer2: layer.map_or(true, |l| l != "1"),
         include_sprites: !args.iter().any(|a| a == "--no-sprites"),
     };
-    let png = level_png_bytes(&raw, level, &opts).expect("render level to PNG");
-    std::fs::write(output, &png).expect("save png");
+    let png = level_png_bytes(&raw, level, &opts)?;
+    std::fs::write(output, &png)?;
     println!("wrote {output}");
 
     if let Some((x, y)) = inspect {
-        let mut cpu = load_level_cpu(&raw, level).expect("load level CPU");
+        let mut cpu = load_level_cpu(&raw, level)?;
         inspect_block(&mut cpu, false, x, y);
         inspect_block(&mut cpu, true, x, y);
     }
+    Ok(())
 }
 
 fn inspect_block(cpu: &mut Cpu, bg: bool, block_x_wanted: u32, block_y_wanted: u32) {
