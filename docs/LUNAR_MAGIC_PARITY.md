@@ -21,10 +21,16 @@ this editor can do. Each 🟡 row is tagged with which it is:
 - **`[vanilla behaviour]`** — the editor is complete; the limitation is how the
   vanilla game treats the bytes.
 - **`[format spec needed]`** — a real editor-side gap, blocked on Lunar Magic's
-  own formats, which are not in this repository or the vanilla disassembly
-  (`SMWDisX` documents vanilla SMW only). Each needs a reference before it can
-  be implemented rather than guessed at, since guessing writes wrong bytes into
-  a user's ROM.
+  own formats, which are not in the vanilla disassembly (`SMWDisX` documents
+  vanilla SMW only). Each needs a reference before it can be implemented rather
+  than guessed at, since guessing writes wrong bytes into a user's ROM.
+
+  This tag used to also say the formats "are not in this repository". That was
+  true when written and is no longer: two community specifications were found and
+  are captured in `docs/reference/lm_mwl_sections_4_5.md`, and MWL section 5 was
+  implemented from them. What blocks section 4 now is narrower than a missing
+  spec - the two sources disagree on one byte ordering, and no source available
+  here settles which is right. See "What would unblock what is left" above.
 - **`[band objects]`** — a real editor-side gap, but a narrow one: the
   surrounding feature is finished and only the part that needs an encoding this
   repo does not know is missing. Currently this is placing objects below row 31
@@ -89,6 +95,33 @@ to one closed-source Windows tool". That was asserted, never tested, and it was
 wrong - the specifications above were found by searching. Checking a conclusion
 I had already stated confidently several times is what unblocked half of the MWL
 row.
+
+**A second correction.** The fix above went too far and deleted this whole
+section along with the bad sentence. Between that commit and now, MWL section 5
+(secondary entrances) was implemented from the discovered specs, so a restored
+version has to say what is left rather than repeat what has been cleared.
+
+### What would unblock what is left
+
+One file settles everything that is still open. It is worth more than any
+further investigation I can do from here, because each question below is about
+a byte ordering that no source on the public web records and that nothing in
+this repository can be derived from.
+
+**What to produce: one `.mwl`, exported by Lunar Magic, of a level that has BOTH
+a custom palette AND at least one secondary exit.** Then compare its payload
+against the same level's palette in the ROM, not just against each other.
+
+| Question | What the file answers |
+|---|---|
+| MWL section 4 (palette) | Which end of the 257-colour dump is the back area colour. The two specs disagree (first vs final) and may both be right about different artifacts: one describes the ROM, the other describes the `.mwl`. Writing it the wrong way round silently recolors the backdrop |
+| Section 4's model | Whether the `.mwl` payload is a copy of the ROM palette or a separate arrangement. This repo's `CustomPalette` is 36 colours; LM's is 257, so section 4 needs a new model regardless |
+| MWL section 5's destination | Whether the exported destination byte is present, or whether Lunar Magic leaves the `$05F800` lane implied by the level ID |
+
+A single `.mwl` answers all three, because they are all questions about byte
+order in the same export. Until it exists, section 4 stays unimplemented rather
+than guessed at: a plausible wrong format is worse than an honest "not
+implemented", because these bytes would be written into a user's ROM.
 
 ## Level Editing
 
@@ -198,7 +231,7 @@ Magic exposes one as a separate table — no LM-parity editable table was found.
 |---|---|---|
 | Music track selection (header nibble) | ✅ | Named picker with all 8 vanilla tracks (SMWDisX `LevelMusicTable`); raw byte shown alongside for custom/remapped ROMs |
 | "Change Music & Time Limit Settings" bypass (LM v1.70; typed track numbers v3.32; 16-bit track IDs v3.70) | ✅ | Toolbar music-notes button → dialog overriding the level header's music and time limit (per-level enable checkboxes; Apply commits + marks the tab edited; "Clear bypass" removes the entry). Music row: named-track dropdown (the 8 vanilla tracks by SPC ID) plus a typable hex track-number field (LM v3.32) accepting 16-bit IDs up to 0x800 (LM v3.70) — the 0x800 entry is labeled by its ID/range role since LM's exact v3.70 display name isn't in the public docs. Time row: seconds 0–999, 0 = no time limit (like header timer 0; vanilla `TimerTable` = 0/200/300/400 s). Data: new `smwe_rom::music_bypass::MusicBypassData` in the editor-native `SMWMUSBP` RATS block (same pattern as Super GFX Bypass), merge-on-save across tabs. On level load the time override is written to the emulated `InGameTimerHundreds/Tens/Ones` (`$7E0F31–$7E0F33`, the addresses `CODE_0584E3` writes via `TimerTable`) — mirroring LM's bypass ASM; the Level Header panel shows a "Music/time overridden → …" indicator row opening the dialog when a bypass is active. Honest limits: making the real game honor the bypass needs LM's bypass ASM (inert on a stock ROM); the editor plays no audio, so the music half has no audible effect in smw-editor — it is recorded as the level's effective music. See `docs/screenshots/music-time-bypass.png` |
-| Music/SPC data import or editing | ⛔ | Not found |
+| Music/SPC data import or editing | N/A | The note said only "Not found", which does not say whether Lunar Magic has this. It does not: LM selects and bypasses music tracks, it does not import or edit SPC data. Nothing here is missing that Lunar Magic could provide |
 
 ## Data / ASM / Patches
 
@@ -233,9 +266,9 @@ Magic exposes one as a separate table — no LM-parity editable table was found.
 | Mapper auto-detection (LoROM/HiROM/SA-1/ExLoROM/ExHiROM) | ✅ | Detected from header checksum + map-mode byte (`smwe_emu::rom::detect_mapper`): SA-1 packs (Mode $23/$25) map with their base LoROM/HiROM S-CPU bus layout, ExLoROM/ExHiROM get their upper 4 MiB windows; `smwe_rom::MapMode` parses all Mode 2x values and the dev-utils address converter offers ExLoROM/ExHiROM modes |
 | Block editor: "acts like" reference | ✅ | `crates/smwe-rom/src/block_behavior.rs` — vanilla dispatches block collision/interaction by hardcoded ID range, not a per-block data byte (source: SMW Central Data Repository, "Detailed explanation of interaction of each tile," MarioFanGamer, 17 Oct 2024). A custom block already gets any of these behaviors for free by using a Map16 ID from the matching range with custom graphics (already fully supported by the existing Map16 editor). Surfaced as an "Acts like: ..." label in `map16_editor.rs` when selecting/editing a block. Ranges + specific tile behaviors covered by tests |
 | Block editor: novel (non-vanilla) custom behavior via ASM insertion | N/A | NOT a Lunar Magic feature (verified 2026-09-15): needs a real JSL hook into the interaction dispatcher, i.e. user ASM insertion, which is Asar/BlockTool territory, not LM. Do not build. |
-| Graphics editor | ⛔ | README lists as "Planned" |
-| ASM code editor | ⛔ | README lists as "Planned" |
-| Music editor | ⛔ | README lists as "Planned" |
+| Graphics editor | ✅ | Not missing - this row was wrong. It cited the README listing a "Planned" section; the word "Planned" appears zero times in the README. The editor is present and has its own ✅ rows below: `level_editor/gfx_editor.rs`, `level_editor/tile_editor.rs`, `level_editor/exgfx_manager.rs`, covering GFX preview/import, the palette-coloured 8x8 tile editor and ExGFX management |
+| ASM code editor | N/A | Not a Lunar Magic feature, and not missing by accident. Lunar Magic never exposes an ASM editor - it writes its own assembly into free space as a side effect of other features, and the user-facing ASM tool in this space is Asar. This file already classifies "novel custom block behavior via ASM insertion" as N/A on the same reasoning. The row also cited a README "Planned" section that does not exist |
+| Music editor | N/A | Lunar Magic has no music editor. What it has, and what this repo has, is music track selection per level plus music bypass - see the ✅ "Music track selection" row and `crates/smwe-rom/src/music_bypass.rs`. Composing or editing SPC data is not something Lunar Magic does. The row also cited a README "Planned" section that does not exist |
 | ExAnimation frame insert/delete/rotate gestures (LM v3.50) | ✅ | Shared "ExAnimated Frames" dialog (level/global/overworld): holding **Ctrl** while clicking the ▲/▼ frame-group buttons moves the selected frame's *values* one step — ▲ deletes the first step (values shift left), ▼ inserts a blank step at the start (values shift right) — and **Ctrl+Shift** circular-rotates the values one step left/right, length unchanged (Lunar Magic v3.50 parity). Implemented as `ExAnimFrame::{insert_frame_at_start, delete_frame_at_start, rotate_steps_right, rotate_steps_left}` in `crates/smwe-rom/src/exanimation.rs` (unit-tested across line/palette/palette-rotate kinds, incl. the 0x100-step cap and 1-step no-ops; the rotate ring grows/shrinks by one blank color since LM documents no exact ring semantics); the dialog adds modifier-aware ▲/▼ handlers with tooltips, resets the armed tile-picker slot, and marks the data save-dirty. Honest limit: LM's exact Remap-style semantics aren't public, so the mapping (▲=left/delete, ▼=right/insert) follows the button direction, documented in the tooltip. See `docs/screenshots/exanim-gestures.png` |
 | ExAnimation validation: "More ExAnimation Checks" + destination warnings (LM v3.40) | ✅ | Lunar Magic v3.40 parity in the shared "ExAnimated Frames" dialog (level/global/overworld lists). New `smwe_rom::exanimation::validate_animation` returns one `ExAnimWarning` per problem in frame order: **disabled-slot destinations** (line frame with a VRAM word ≥ $8000 — bit 15 is LM's alternate-file flag, not address bits — or palette frame with a CGRAM word > $FF) and **duplicate one-shot trigger numbers** (same 0–F number on more than one frame of the list). One-shot triggers carry a trigger number 0–F: new `ExAnimFrame::trigger_num` field riding in the high nibble of the trigger byte (v1/v2 payloads keep decoding byte-identically; pre-existing bytes decode to 0), edited via a "One-shot #:" spinner that appears in the frame editor when Trigger is One-shot (switching away and back restores the number). The dialog shows a warning banner listing each finding (click a warning to select its frame), validating whichever list is shown. Options menu gains **"More ExAnimation Checks"** (per-user `.smw-editor-options.json` under the platform config dir (`%APPDATA%/smwe` on Windows, `~/Library/Application Support/smwe` on macOS, `$XDG_CONFIG_HOME/smwe` else `~/.config/smwe`), default on — LM's default); unchecking disables the warnings. Honest limits: the dialog's own destination fields already clamp to the valid ranges, so the disabled-slot warning only fires on data from MWL imports or older/hand-built blocks; warnings are editor-side only (in-game playback still needs LM's ExAnimation ASM). See `docs/screenshots/exanim-checks.png` (honest mock: real `validate_animation`/`describe` output over real model data) |
 | "Change Events Passed" dialog + toolbar button (LM pre-v3.61 / v3.70) | ✅ | New "Change Events Passed…" dialog in the World Map Editor (`src/ui/world_editor/events_passed.rs`, Lunar Magic overworld Edit-menu dialog since v3.61): a "Current event" spinner (0..110) plus a passed-events checklist of all 111 events with real tile-offset labels from `OverworldEvents::parse` (unused slots shown dimmed), bound to the same `active_events` preview state as the left panel's "Events (preview)" section so the two stay in sync. Toggling any checkbox re-renders the preview through the real game init (`load_submap` writes the `$1F02–$1F60` passed-events bits and runs `load_overworld`), exactly like the existing panel. Opened from a new slim top toolbar strip in the world-editor tab (LM v3.70 added the button to the overworld editor's toolbar) and from a "Change Events Passed…" button above the Events panel. Preview-only: nothing in the dialog is ever written to the ROM. Honest limit: LM's exact internal use of the current-event field isn't in the public docs, so here it is dialog bookkeeping — changing it jumps the checklist to that event; the passed-event checkboxes are what drive the preview, matching the game's reveal mechanism (passed bits only). See `docs/screenshots/change-events-passed.png` (honest mock: real labels/offsets; before/after previews are real emulated `load_overworld` renders with the changed region outlined) |

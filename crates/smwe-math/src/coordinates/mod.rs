@@ -347,3 +347,54 @@ pub struct OnGrid<T>(pub T);
 wrap_coordinates!(OnScreen);
 wrap_coordinates!(OnCanvas);
 wrap_coordinates!(OnGrid);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The three spaces differ only by type, so every forwarded method is a
+    /// place a copy-paste could delegate to the wrong `emath` operation and
+    /// still compile. Values are chosen so floor, round, ceil, min, max and
+    /// clamp each give a distinct answer - with 0.0/1.0/2.0 several coincide
+    /// and a wrong delegation would pass.
+    #[test]
+    fn forwarded_operations_delegate_to_the_right_emath_call() {
+        let v = OnGrid::<emath::Vec2>::new(2.7, -1.2);
+
+        assert_eq!(v.floor().x, 2.0, "floor(2.7)");
+        assert_eq!(v.floor().y, -2.0, "floor(-1.2) is not truncation");
+        assert_eq!(v.round().x, 3.0, "round(2.7)");
+        assert_eq!(v.round().y, -1.0, "round(-1.2)");
+        assert_eq!(v.ceil().x, 3.0, "ceil(2.7)");
+        assert_eq!(v.ceil().y, -1.0, "ceil(-1.2)");
+
+        let lo = OnGrid::<emath::Vec2>::new(1.0, 1.0);
+        let hi = OnGrid::<emath::Vec2>::new(9.0, 9.0);
+        assert_eq!(v.min(hi).x, 2.7);
+        assert_eq!(v.min(lo).x, 1.0, "min picks the smaller");
+        assert_eq!(v.max(lo).x, 2.7, "max picks the larger");
+        assert_eq!(v.max(hi).x, 9.0);
+        assert_eq!(v.clamp(lo, hi).x, 2.7, "inside the range is unchanged");
+        assert_eq!(OnGrid::<emath::Vec2>::new(99.0, 0.0).clamp(lo, hi).x, 9.0, "above max clamps");
+        assert_eq!(OnGrid::<emath::Vec2>::new(-99.0, 0.0).clamp(lo, hi).x, 1.0, "below min clamps");
+    }
+
+    /// `relative_to` is a subtraction, not a distance: the sign has to survive.
+    #[test]
+    fn relative_to_keeps_the_sign() {
+        let a = OnGrid::<emath::Vec2>::new(10.0, 4.0);
+        let b = OnGrid::<emath::Vec2>::new(3.0, 9.0);
+        assert_eq!(a.relative_to(b).x, 7.0);
+        assert_eq!(a.relative_to(b).y, -5.0);
+        assert_eq!(b.relative_to(a).y, 5.0);
+    }
+
+    /// Each space converts to its `Pos2` counterpart without losing values.
+    #[test]
+    fn to_pos2_preserves_components() {
+        let g = OnGrid::<emath::Vec2>::new(2.5, -3.5).to_pos2();
+        assert_eq!((g.x, g.y), (2.5, -3.5));
+        let c = OnCanvas::<emath::Vec2>::new(7.0, 8.0).to_pos2();
+        assert_eq!((c.x, c.y), (7.0, 8.0));
+    }
+}

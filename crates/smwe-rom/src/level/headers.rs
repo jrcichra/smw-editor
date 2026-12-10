@@ -50,8 +50,9 @@ impl PrimaryHeader {
     }
 
     pub fn level_mode(&self) -> u8 {
-        // -------- ---MMMMM -------- -------- --------
-        // level_mode = MMMMM
+        // -------- ---OOOOO -------- -------- --------
+        // level_mode = OOOOO. This comment used to write MMMMM; M is the music
+        // field in byte 2, so reusing it here read like the wrong field.
         self.0[1] & 0b11111
     }
 
@@ -262,5 +263,66 @@ impl SpriteHeader {
     /// buoyancy / Layer 2 bits are preserved.
     pub fn set_sprite_memory(&mut self, value: u8) {
         self.0 = (self.0 & 0b11000000) | (value & 0b00111111);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Pin the primary header's bit extraction against the documented layout.
+    /// Every accessor here is a shift and a mask; a wrong one still compiles
+    /// and returns a plausible number, and 68 call sites consume these.
+    ///
+    ///     BBBLLLLL   CCCOOOOO   3MMMSSSS   TTPPPFFF   IIVVZZZZ
+    ///
+    /// Each field is given a distinct non-zero value so an off-by-one shift or
+    /// an over-wide mask produces the wrong answer instead of accidentally
+    /// agreeing.
+    #[test]
+    fn primary_header_bit_layout() {
+        let bytes = [
+            0b101_11101,  // BBB=101  LLLLL=11101
+            0b011_10010,  // CCC=011  OOOOO=10010
+            0b1_010_1010, // P=1     MMM=010  SSSS=1010
+            0b10_011_001, // TT=10   PPP=011  FFF=001
+            0b01_10_1010, // II=01   VV=10    ZZZZ=1010
+        ];
+        let h = PrimaryHeader::new(&bytes);
+
+        assert_eq!(h.palette_bg(), 0b101);
+        assert_eq!(h.level_length(), 0b11101);
+        assert_eq!(h.back_area_color(), 0b011);
+        assert_eq!(h.level_mode(), 0b10010);
+        assert!(h.layer3_priority());
+        assert_eq!(h.music(), 0b010);
+        assert_eq!(h.sprite_gfx(), 0b1010);
+        assert_eq!(h.timer(), 0b10);
+        assert_eq!(h.palette_sprite(), 0b011);
+        assert_eq!(h.palette_fg(), 0b001);
+        assert_eq!(h.item_memory(), 0b01);
+    }
+
+    /// The clear side: an all-zero header must not borrow bits from a neighbour.
+    #[test]
+    fn primary_header_all_zero_and_all_one() {
+        let zero = PrimaryHeader::new(&[0; 5]);
+        assert_eq!(zero.palette_bg(), 0);
+        assert_eq!(zero.level_length(), 0);
+        assert_eq!(zero.back_area_color(), 0);
+        assert_eq!(zero.level_mode(), 0);
+        assert!(!zero.layer3_priority());
+        assert_eq!(zero.music(), 0);
+        assert_eq!(zero.sprite_gfx(), 0);
+        assert_eq!(zero.timer(), 0);
+
+        let ones = PrimaryHeader::new(&[0xFF; 5]);
+        assert_eq!(ones.palette_bg(), 0b111, "palette_bg is 3 bits");
+        assert_eq!(ones.level_length(), 0b11111, "level_length is 5 bits");
+        assert_eq!(ones.back_area_color(), 0b111);
+        assert_eq!(ones.level_mode(), 0b11111);
+        assert!(ones.layer3_priority());
+        assert_eq!(ones.music(), 0b111, "music is 3 bits");
+        assert_eq!(ones.sprite_gfx(), 0b1111, "sprite_gfx is 4 bits");
     }
 }

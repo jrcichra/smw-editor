@@ -221,3 +221,79 @@ impl From<TileJson> for Tile {
         ])
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `Tile` is four little-endian u32s read straight out of a buffer the GPU
+    /// consumes, so the byte order in `from_le_bytes` has to be exact - a wrong
+    /// one still compiles and produces tiles at plausible-looking positions.
+    #[test]
+    fn tile_bytes_are_read_little_endian() {
+        let bytes = [
+            0x01, 0x02, 0x03, 0x04, // x
+            0x10, 0x20, 0x30, 0x40, // y
+            0xAA, 0xBB, 0xCC, 0xDD, // tile number
+            0x01, 0x02, 0x03, 0x04, // scale + colour row + flips
+        ];
+        let t = Tile::from_le_bytes(bytes);
+        assert_eq!(t.0[0], 0x04030201, "first u32 is little endian");
+        assert_eq!(t.0[1], 0x40302010);
+        assert_eq!(t.0[2], 0xDDCCBBAA);
+        assert_eq!(t.tile_num(), 0xDDCCBBAA);
+    }
+
+    /// The fourth word packs several fields. Each is masked to its own width so
+    /// a neighbour's bits cannot leak in.
+    #[test]
+    fn fourth_word_fields_do_not_leak_into_each_other() {
+        let mut bytes = [0u8; 16];
+        // scale = 0x1F, colour row = 0x7, flip_x set, flip_y clear
+        let word: u32 = 0x1F | (0x7 << 8) | 0x4000;
+        bytes[12..16].copy_from_slice(&word.to_le_bytes());
+        let t = Tile::from_le_bytes(bytes);
+
+        assert_eq!(t.scale(), 0x1F, "scale is the low byte");
+        assert_eq!(t.color_row(), 0x7, "colour row is 4 bits above it");
+        assert!(t.flip_x());
+        assert!(!t.flip_y(), "bit 15 must not be set by the fields above");
+
+        bytes[12..16].copy_from_slice(&(0x1Fu32 | (0xF << 8) | 0x8000).to_le_bytes());
+        let t = Tile::from_le_bytes(bytes);
+        assert_eq!(t.color_row(), 0xF, "colour row is 4 bits, not more");
+        assert!(!t.flip_x());
+        assert!(t.flip_y());
+    }
+
+    /// Both toggles have to be involutive: toggling twice returns the original.
+    /// They are written as `x ^= ((-flag) ^ x) & mask`, which is a great deal
+    /// harder to read than `x ^= mask`, so the behaviour is worth pinning.
+    #[test]
+    fn flips_toggle_both_ways_and_leave_the_other_alone() {
+        let mut bytes = [0u8; 16];
+        // flip_y is bit 15 (0x8000); 0x400 in the low byte stands in for
+        // another field so the toggle provably leaves it alone.
+        bytes[12..16].copy_from_slice(&(0x8000u32 | 0x400).to_le_bytes());
+        let mut t = Tile::from_le_bytes(bytes);
+        let other = t.0[3];
+
+        t.toggle_flip_x();
+        assert!(t.flip_x(), "first toggle sets it");
+        assert_eq!(t.0[3] ^ other, 0x4000, "only bit 14 may change");
+
+        t.toggle_flip_x();
+        assert!(!t.flip_x(), "second toggle clears it");
+        assert_eq!(t.0[3], other, "toggling twice returns the original word");
+
+        t.toggle_flip_y();
+        assert!(!t.flip_y(), "first toggle clears the bit that was set");
+        t.toggle_flip_y();
+        assert!(t.flip_y(), "second toggle restores it");
+
+        // Moving must not disturb the packed word.
+        t.move_by(OnCanvas(vec2(5.0, -3.0)));
+        assert_eq!(t.flip_x(), false);
+        assert_eq!(t.flip_y(), true);
+    }
+}

@@ -310,12 +310,4 @@ impl SmwRom {
     pub fn rom_bytes(&self) -> &[u8] {
         &self.rom.0
     }
-
-    pub fn save_to_file<P: AsRef<Path>>(&self, path: P) -> anyhow::Result<()> {
-        use std::io::Write;
-        let bytes = self.rom.0.to_vec();
-        let mut f = std::fs::File::create(path)?;
-        f.write_all(&bytes)?;
-        Ok(())
-    }
 }
