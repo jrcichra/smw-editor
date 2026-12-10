@@ -171,6 +171,10 @@ pub enum MwlError {
     MixedBackgroundHighByte,
     #[error("{1} section is not supported by this importer; the ROM was left unchanged")]
     UnsupportedSection(usize, &'static str),
+    #[error("secondary entrance {0:#04X} is outside the vanilla 0x000-0x1FF range")]
+    BadEntranceId(u16),
+    #[error("this level uses Lunar Magic v3.00 secondary-entrance options, which this importer does not model; the ROM was left unchanged")]
+    UnsupportedEntranceExtension,
     #[error("Layer {0} payload is too short for its header")]
     ShortLayerPayload(u8),
     #[error("Level number {0:#X} is out of range")]
@@ -593,6 +597,57 @@ fn write_to_bank(
 ///
 /// `rom_bytes` is the raw ROM image; `header_offset` is `0x200` for
 /// SMC-headered ROMs, `0` otherwise.
+/// One secondary-entrance record from MWL section 5.
+///
+/// Lunar Magic writes 8 bytes per entrance:
+///
+///     0-1  entrance ID, 16-bit little endian
+///     2    value for the $05FA00 lane (bbffyyyy)
+///     3    value for the $05FC00 lane (xxxSSSSS)
+///     4    value for the $05FE00 lane
+///     5    value for the table at read3($05DC86)
+///     6    value for the table at read3($05DC8B)
+///     7    unused
+///
+/// Two independent community specifications agree on this layout byte for byte
+/// (`docs/reference/lm_mwl_sections_4_5.md`), and the three lane bit layouts it
+/// gives match what `level::secondary_entrance` decodes from SMWDisX.
+#[derive(Debug, Clone, Copy)]
+pub struct MwlSecondaryEntrance {
+    pub id: u16,
+    pub fa00: u8,
+    pub fc00: u8,
+    pub fe00: u8,
+    /// Byte for Lunar Magic's dynamically allocated table at `read3($05DC86)`.
+    pub dyn_86: u8,
+    /// Byte for the table at `read3($05DC8B)`.
+    pub dyn_8b: u8,
+}
+
+pub const MWL_SECONDARY_ENTRANCE_BYTES: usize = 8;
+
+/// Decode section 5. Both sources describe an 8-byte header before the records;
+/// the header is treated as opaque because neither says what is in it.
+pub fn decode_secondary_entrances(section: &[u8]) -> Result<Vec<MwlSecondaryEntrance>, MwlError> {
+    let (_, _, payload) = decode_section(SECTION_SECONDARY_ENTRANCES, section)?;
+    if payload.len() % MWL_SECONDARY_ENTRANCE_BYTES != 0 {
+        return Err(MwlError::BadSectionPayload(SECTION_SECONDARY_ENTRANCES));
+    }
+    payload
+        .chunks(MWL_SECONDARY_ENTRANCE_BYTES)
+        .map(|r| {
+            Ok(MwlSecondaryEntrance {
+                id: u16::from_le_bytes([r[0], r[1]]),
+                fa00: r[2],
+                fc00: r[3],
+                fe00: r[4],
+                dyn_86: r[5],
+                dyn_8b: r[6],
+            })
+        })
+        .collect()
+}
+
 pub fn import_level(
     rom_bytes: &mut [u8], mwl: &MwlFile, target_level: u32, header_offset: usize,
 ) -> Result<(), MwlError> {
@@ -600,14 +655,26 @@ pub fn import_level(
         return Err(MwlError::BadLevelNumber(target_level));
     }
 
-    // Sections 4 and 5 are not modelled, so refuse before writing anything:
-    // every later step mutates `rom_bytes`, and bailing out afterwards would
-    // leave a half-imported level in the user's ROM. Lunar Magic always writes
-    // a palette section, so this is the common case for a real LM file, not an
-    // exotic one.
-    for (i, name) in [(SECTION_PALETTE, "palette"), (SECTION_SECONDARY_ENTRANCES, "secondary entrances")] {
-        if !mwl.sections[i].is_empty() {
-            return Err(MwlError::UnsupportedSection(i, name));
+    // Section 4 is not modelled: it holds a palette dump of the whole level,
+    // which is a different thing from this repo's v3.30 custom-palette feature
+    // (36 colours versus the 257 the specs describe). Refuse before writing
+    // anything, since every later step mutates `rom_bytes`.
+    if !mwl.sections[SECTION_PALETTE].is_empty() {
+        return Err(MwlError::UnsupportedSection(SECTION_PALETTE, "palette"));
+    }
+
+    // Section 5 is validated here rather than where it is written, so a refusal
+    // cannot leave the earlier steps' writes behind.
+    let section5_entrances = decode_secondary_entrances(&mwl.sections[SECTION_SECONDARY_ENTRANCES])?;
+    for e in &section5_entrances {
+        if e.dyn_86 != 0 || e.dyn_8b != 0 {
+            // Those two bytes belong to tables Lunar Magic allocates at
+            // read3($05DC86)/read3($05DC8B). This editor does not model them,
+            // and dropping them silently would lose v3.00 entrance data.
+            return Err(MwlError::UnsupportedEntranceExtension);
+        }
+        if e.id as usize >= crate::level::secondary_entrance::SECONDARY_ENTRANCE_COUNT_VANILLA {
+            return Err(MwlError::BadEntranceId(e.id));
         }
     }
 
@@ -749,6 +816,24 @@ pub fn import_level(
                 rom_data.levels.insert(target_level as u16, objects);
             }
             rom_data.write_to_rom(rom_bytes, header_offset).map_err(MwlError::BadDirectMap16)?;
+        }
+    }
+
+    // --- Section 5: secondary entrances ---
+    //
+    // The three vanilla lanes are written. The destination lane ($05F800,
+    // `dddddddd`) is deliberately left alone: the specs say it is "implied by
+    // the level ID", which read literally would point every exit back at the
+    // exported level, and that contradicts how SMW destinations work. Not
+    // writing a byte I cannot resolve is incomplete rather than corrupting, and
+    // for a file exported from this same ROM the existing destination is
+    // already right. See docs/reference/lm_mwl_sections_4_5.md.
+    if !section5_entrances.is_empty() {
+        for e in &section5_entrances {
+            let idx = e.id as usize;
+            write_snes(rom_bytes, 0x05FA00 + idx as u32, &[e.fa00], header_offset)?;
+            write_snes(rom_bytes, 0x05FC00 + idx as u32, &[e.fc00], header_offset)?;
+            write_snes(rom_bytes, 0x05FE00 + idx as u32, &[e.fe00], header_offset)?;
         }
     }
 
@@ -1185,7 +1270,7 @@ mod tests {
     #[ignore]
     fn rejected_import_leaves_rom_untouched() {
         let rom_path = std::env::var("ROM_PATH").expect("set ROM_PATH");
-        let rom = test_rom().unwrap();
+        let rom = crate::SmwRom::from_file(std::env::var("ROM_PATH").unwrap()).unwrap();
         let mut mwl = export_level(&rom, 0x105).unwrap();
 
         // What Lunar Magic always writes: a non-empty palette section.
@@ -1225,5 +1310,119 @@ mod tests {
                 assert_eq!(d1, d2, "background descriptor changed across import");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod sec5_tests {
+    use super::*;
+
+    fn rec(id: u16, fa: u8, fc: u8, fe: u8, d86: u8, d8b: u8) -> [u8; 8] {
+        let mut r = [0u8; 8];
+        r[0..2].copy_from_slice(&id.to_le_bytes());
+        r[2] = fa;
+        r[3] = fc;
+        r[4] = fe;
+        r[5] = d86;
+        r[6] = d8b;
+        r
+    }
+
+    #[test]
+    fn section5_records_decode() {
+        let mut section = encode_section(SECTION_SECONDARY_ENTRANCES as u32, 0x00C600, &[]);
+        section.extend_from_slice(&rec(0x0007, 0xA5, 0x31, 0x09, 0, 0));
+        section.extend_from_slice(&rec(0x0010, 0x12, 0x34, 0x56, 0, 0));
+
+        let got = decode_secondary_entrances(&section).unwrap();
+        assert_eq!(got.len(), 2);
+        assert_eq!((got[0].id, got[0].fa00, got[0].fc00, got[0].fe00), (0x0007, 0xA5, 0x31, 0x09));
+        assert_eq!(got[1].id, 0x0010);
+    }
+
+    /// The vanilla range is 0x000..0x200, so 0x1FF is the last legal index and
+    /// 0x200 is one past it. Both sides have to behave.
+    #[test]
+    fn section5_index_boundary() {
+        let mut section = encode_section(SECTION_SECONDARY_ENTRANCES as u32, 0x00C600, &[]);
+        section.extend_from_slice(&rec(0x01FF, 1, 2, 3, 0, 0));
+        assert_eq!(decode_secondary_entrances(&section).unwrap()[0].id, 0x01FF);
+
+        let mut over = encode_section(SECTION_SECONDARY_ENTRANCES as u32, 0x00C600, &[]);
+        over.extend_from_slice(&rec(0x0200, 1, 2, 3, 0, 0));
+        let mwl = MwlFile {
+            version: 0x0300,
+            flags: 0,
+            attribution: [0u8; 48],
+            sections: {
+                let mut s: [Vec<u8>; SECTION_COUNT] = Default::default();
+                s[SECTION_SECONDARY_ENTRANCES] = over;
+                s
+            },
+        };
+        let mut rom = vec![0xFFu8; 0x20_0000];
+        let before = rom.clone();
+        let err = import_level(&mut rom, &mwl, 0, 0x200);
+        assert!(matches!(err, Err(MwlError::BadEntranceId(0x0200))), "got {err:?}");
+        assert_eq!(rom, before, "a refused import must not touch the ROM");
+    }
+
+    #[test]
+    fn section5_truncated_record_is_rejected() {
+        let mut section = encode_section(SECTION_SECONDARY_ENTRANCES as u32, 0x00C600, &[]);
+        section.extend_from_slice(&[1, 2, 3]);
+        assert!(matches!(decode_secondary_entrances(&section), Err(MwlError::BadSectionPayload(_))));
+    }
+
+    /// A real import has to land in the ROM, not just decode. Run with
+    /// `ROM_PATH=/path/to/smw.smc cargo test -p smwe-rom --lib -- --ignored
+    /// section5_import_writes_the_vanilla_lanes`.
+    #[test]
+    #[ignore]
+    fn section5_import_writes_the_vanilla_lanes() {
+        let rom_path = std::env::var("ROM_PATH").expect("set ROM_PATH");
+        let rom = crate::SmwRom::from_file(std::env::var("ROM_PATH").unwrap()).unwrap();
+        let mut mwl = export_level(&rom, 0x105).unwrap();
+
+        let mut section = encode_section(SECTION_SECONDARY_ENTRANCES as u32, 0x00C600, &[]);
+        section.extend_from_slice(&rec(0x0007, 0xA5, 0x31, 0x09, 0, 0));
+        mwl.sections[SECTION_SECONDARY_ENTRANCES] = section;
+
+        let mut bytes = std::fs::read(&rom_path).unwrap();
+        let header_offset = crate::rom_expansion::smc_header_offset(&bytes);
+        import_level(&mut bytes, &mwl, 0x105, header_offset).expect("import");
+
+        // Read the three lanes back the way the game would.
+        let rom2 = crate::Rom::new(bytes).unwrap();
+        let e = crate::level::secondary_entrance::SecondaryEntrance::read_from_rom(&rom2, 0x0007).unwrap();
+        assert_eq!(e.bg_initial_pos(), 0xA5 >> 6, "$05FA00 lane landed");
+        assert_eq!(e.screen_number(), 0x31 & 0x1F, "$05FC00 lane landed");
+
+        // The destination lane must be untouched: the specs disagree about it
+        // and this importer deliberately does not write it.
+        let before = crate::Rom::new(std::fs::read(&rom_path).unwrap()).unwrap();
+        assert_eq!(
+            e.bytes()[0],
+            crate::level::secondary_entrance::SecondaryEntrance::read_from_rom(&before, 0x0007).unwrap().bytes()[0],
+            "the destination byte must not be modified"
+        );
+    }
+
+    /// The v3.00 option bytes cannot be placed, so the import must refuse
+    /// rather than drop them.
+    #[test]
+    fn section5_dynamic_bytes_refuse_rather_than_silently_drop() {
+        let mut section = encode_section(SECTION_SECONDARY_ENTRANCES as u32, 0x00C600, &[]);
+        section.extend_from_slice(&rec(0x0001, 0, 0, 0, 0x11, 0x22));
+        let mwl = MwlFile { version: 0x0300, flags: 0, attribution: [0u8; 48], sections: Default::default() };
+        let mut mwl = mwl;
+        mwl.sections[SECTION_SECONDARY_ENTRANCES] = section;
+        mwl.sections[SECTION_LEVEL_INFO] = vec![0u8; LEVEL_INFO_SIZE];
+
+        let mut rom = vec![0xFFu8; 0x20_0000];
+        let before = rom.clone();
+        let err = import_level(&mut rom, &mwl, 0, 0x200);
+        assert!(matches!(err, Err(MwlError::UnsupportedEntranceExtension)), "expected the v3.00 refusal, got {err:?}");
+        assert_eq!(rom, before, "a refused import must not touch the ROM");
     }
 }

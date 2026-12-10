@@ -628,8 +628,10 @@ impl UiLevelEditor {
                         ui.label("");
                         ui.label(
                             egui::RichText::new(
-                                "Rows 32+ need LM's 32-row band objects (ext 01/03); \
-                                 the vanilla object stream places rows 0–31.",
+                                "Objects can only be placed on rows 0–31: the vanilla \
+                                 object stream gives Y five bits. Lunar Magic reaches \
+                                 higher rows some other way, which this editor does not \
+                                 write yet.",
                             )
                             .small()
                             .weak(),

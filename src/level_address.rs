@@ -184,14 +184,16 @@ mod tests {
     /// Real-ROM fixture: FuSoYa's own v1.11 example, "Try address 0x30338 for
     /// the boss monster test room."
     ///
-    /// Run with `ROM_PATH=/path/to/smw.smc cargo test -p smw-editor --lib -- --ignored`
+    /// Needs a VANILLA ROM. The address and the object count are vanilla facts;
+    /// on a hack the same address holds different data and this fails. Run with
+    /// `ROM_PATH=/path/to/smw.smc cargo test -p smw-editor --lib -- --ignored`.
     #[test]
     #[ignore]
     fn real_rom_boss_test_room_decodes() {
         let rom_path = std::env::var("ROM_PATH").expect("set ROM_PATH");
         let rom = std::fs::read(rom_path).expect("cannot read ROM");
         let imported = parse_layer1_from_address(&rom, 0x30338).unwrap();
-        assert_eq!(imported.bytes_consumed, 100); // 33 objects + $FF
+        assert_eq!(imported.bytes_consumed, 100, "vanilla ROM has 33 objects + $FF at $30338; a hack ROM will not");
         assert_eq!(imported.layer.objects().len(), 33);
         assert_eq!(*imported.layer.as_bytes().last().unwrap(), 0xFF);
     }
@@ -200,13 +202,15 @@ mod tests {
     /// preceding leftover stream) — must decode to an empty layer, not an
     /// error.
     ///
+    /// Needs a VANILLA ROM: $30263 is where vanilla has an empty object stream.
+    ///
     /// Run with `ROM_PATH=/path/to/smw.smc cargo test -p smw-editor --lib -- --ignored`
     #[test]
     #[ignore]
     fn real_rom_empty_stream_is_not_an_error() {
         let rom_path = std::env::var("ROM_PATH").expect("set ROM_PATH");
         let rom = std::fs::read(rom_path).expect("cannot read ROM");
-        assert_eq!(rom[0x30263], 0xFF);
+        assert_eq!(rom[0x30263], 0xFF, "vanilla ROM has an empty stream at $30263; a hack ROM will not");
         let imported = parse_layer1_from_address(&rom, 0x30263).unwrap();
         assert_eq!(imported.layer.objects().len(), 0);
         assert_eq!(imported.bytes_consumed, 1);

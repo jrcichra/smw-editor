@@ -34,11 +34,14 @@
 //! played in LM (or any engine install), and the height travels with the
 //! level through `.mwl` export/import.
 //!
-//! Tall-object placement past row 31 needs LM's extended-object 32-row band
-//! mechanism (ext 01/03 band jumps); the vanilla object stream this editor
-//! writes carries a 5-bit Y, so rows 32+ are renderable/authorable in the
-//! canvas but not placeable into the object stream. The Level Header dialog
-//! says so next to the height picker.
+//! Tall-object placement past row 31 needs an encoding this repo does not know:
+//! the object stream it writes carries a 5-bit Y, so rows 32+ are
+//! renderable/authorable in the canvas but not placeable into the object
+//! stream. An earlier revision of this file named Lunar Magic's mechanism as
+//! "extended-object 32-row band jumps (ext 01/03)"; those are Screen Jump and
+//! Alternative Screen Jump, and extended objects share the same 3-byte layout,
+//! so they cannot reach row 32 either. The Level Header dialog says so next to
+//! the height picker.
 //!
 //! # Storage format (smw-editor native, documented)
 //!

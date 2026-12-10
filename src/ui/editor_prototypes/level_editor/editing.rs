@@ -542,9 +542,10 @@ impl UiLevelEditor {
         let tx = rel.x.floor() as u32;
         let mut ty = rel.y.floor() as u32;
         // Dynamic dimensions (LM v3.00): the vanilla object stream encodes a
-        // 5-bit Y, so horizontal levels can only place rows 0-31. Rows 32+
-        // need LM's 32-row band-jump format (ext 01/03), which this editor
-        // does not write — clamp instead of producing an unsavable object.
+        // 5-bit Y, so horizontal levels can only place rows 0-31. Lunar Magic
+        // reaches higher rows some other way — this comment used to name
+        // ext 01/03, which are screen jumps, not a tall-level mechanism — so
+        // clamp instead of producing an unsavable object.
         if !self.level_properties.is_vertical {
             ty = ty.min(31);
         }
@@ -898,10 +899,12 @@ impl UiLevelEditor {
                             // Dynamic dimensions (LM v3.00): the vanilla
                             // object stream encodes a 5-bit Y, so in
                             // horizontal levels the origin can never go below
-                            // row 31 (rows 32+ need LM's 32-row band-jump
-                            // format). Clamp here so a drag can't produce an
-                            // unsavable object; the extent may still hang
-                            // below row 31 via the height setting.
+                            // row 31. This comment used to attribute rows 32+
+                            // to "LM's 32-row band-jump format"; that mechanism
+                            // does not exist (see `place_object_at`). Clamp here
+                            // so a drag can't produce an unsavable object; the
+                            // extent may still hang below row 31 via the height
+                            // setting.
                             let max_y = level_h.saturating_sub(d.cur_h).max(0) as i32;
                             let max_y = if is_vertical { max_y } else { max_y.min(31) };
                             d.cur_x = (tx - d.grab_dx).max(0).min(level_w.saturating_sub(d.cur_w).max(0) as i32) as u32;

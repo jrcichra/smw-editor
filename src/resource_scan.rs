@@ -525,7 +525,11 @@ mod tests {
         // - all 8 music tracks are used somewhere in the 512 levels;
         assert_eq!(report.used_music_tracks().len(), 8, "vanilla uses all 8 music tracks");
         // - the overworld submap music table is the known vanilla one;
-        assert_eq!(report.submap_music, Some(SubmapMusic::VANILLA));
+        assert_eq!(
+            report.submap_music,
+            Some(SubmapMusic::VANILLA),
+            "a hack ROM remaps the submap music table; this asserts the vanilla one"
+        );
         // - no ExGFX installed on a vanilla ROM;
         assert!(report.exgfx_installed.is_empty(), "vanilla ROM has no ExGFX files");
         // - no editor custom palettes on a vanilla ROM;

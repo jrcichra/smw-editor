@@ -599,9 +599,17 @@ mod raw_format_tests {
     ///     byte2 = settings
     ///
     /// Bits 6-5 of byte 0 carry the object ID's high bits, which leaves Y
-    /// exactly five bits: rows 0-31. Lunar Magic reaches rows 32+ with its
-    /// 32-row band objects (ext 01/03), which this editor does not write, so
-    /// `place_object_at` clamps to 31 instead of emitting an unsavable object.
+    /// exactly five bits: rows 0-31. So `place_object_at` clamps to 31 instead
+    /// of emitting an unsavable object.
+    ///
+    /// Lunar Magic does reach rows 32+ on levels with a custom height, but this
+    /// comment used to say how - "32-row band objects (ext 01/03)" - and that
+    /// was wrong. Extended objects 01 and 03 are Screen Jump and Alternative
+    /// Screen Jump, and extended objects share this same 3-byte layout, so they
+    /// have the same five-bit Y and cannot reach row 32 either. The claim came
+    /// from a commit that cited no source, and nothing about it is findable
+    /// publicly. What mechanism Lunar Magic actually uses is unknown; the
+    /// five-bit limit above is the part that is verified.
     ///
     /// Both tests were mutation-checked. Note the `& 0x1F` mask itself cannot
     /// be distinguished from `& 0x3F` here, because `screen_and_local_coords`
