@@ -169,8 +169,6 @@ pub enum MwlError {
     BadBackgroundSize(usize),
     #[error("Layer 2 background words use mixed high bytes; vanilla levels use a single page")]
     MixedBackgroundHighByte,
-    #[error("{1} section is not supported by this importer; the ROM was left unchanged")]
-    UnsupportedSection(usize, &'static str),
     #[error("secondary entrance {0:#04X} is outside the vanilla 0x000-0x1FF range")]
     BadEntranceId(u16),
     #[error("this level uses Lunar Magic v3.00 secondary-entrance options, which this importer does not model; the ROM was left unchanged")]
@@ -181,6 +179,8 @@ pub enum MwlError {
     BadLevelNumber(u32),
     #[error("No free space for {0} ({1} bytes needed)")]
     NoFreeSpace(&'static str, usize),
+    #[error("this ROM does not have Lunar Magic's palette engine installed ($0095E9 is not $5C); the custom palette lives at $0EF600, which is vanilla bank-$0E data without it, so writing there would corrupt the game; the ROM was left unchanged")]
+    NoPaletteEngine,
     #[error("Invalid SNES address {0:#X}")]
     BadAddress(u32),
     #[error("Bad ExAnimation section: {0}")]
@@ -493,6 +493,15 @@ pub fn export_level(rom: &SmwRom, level_num: u32) -> Result<MwlFile, MwlError> {
     // references (empty when the level has no bypass record).
     let section7 = encode_section(0, 0, &exgfx::encode_mwl_section(&rom.gfx_bypass, &rom.exgfx, level_num as u16));
 
+    // A level without a custom palette exports an empty section, which is what
+    // Lunar Magic does for one.
+    let palette = export_palette(rom.rom_bytes(), level_num)?;
+    let section4 = if palette.is_empty() {
+        Vec::new()
+    } else {
+        encode_section(0, 0, &palette)
+    };
+
     Ok(MwlFile {
         version: MWL_VERSION,
         flags: 0,
@@ -502,13 +511,44 @@ pub fn export_level(rom: &SmwRom, level_num: u32) -> Result<MwlFile, MwlError> {
             section1,
             section2,
             section3,
-            Vec::new(), // palette: not supported in v1
+            section4, // custom palette: verbatim from $0EF600
             Vec::new(), // secondary entrances: not supported in v1
             exanimation_section(rom, level_num as u16),
             section7,
             direct_map16_section(rom, level_num as u16),
         ],
     })
+}
+
+/// Read a level's custom palette out of the ROM for MWL section 4, or `None`
+/// when the level uses SMW's shared palette system.
+///
+/// The payload is copied verbatim rather than reinterpreted. Its layout is
+/// 257 BGR555 words with word 0 the back area colour, and the `.mwl` payload
+/// has the same shape as the ROM blob, so a copy is the faithful round trip.
+/// Reordering it would need the back-area position to be known beyond doubt,
+/// and this direction does not need that: whatever Lunar Magic put in the ROM
+/// goes back out unchanged.
+fn export_palette(rom_bytes: &[u8], level_num: u32) -> Result<Vec<u8>, MwlError> {
+    // `SmwRom::rom_bytes()` has the SMC header drained by `Rom::new`, so every
+    // address here is a bare PC offset with no header to add.
+    let entry = snes_to_file(LM_CUSTOM_PALETTE_TABLE + level_num * 3, 0)?;
+    if entry + 3 > rom_bytes.len() {
+        return Ok(Vec::new());
+    }
+    let snes = u32::from_le_bytes([rom_bytes[entry], rom_bytes[entry + 1], rom_bytes[entry + 2], 0]);
+    if snes == 0 {
+        // Zero is the only "no custom palette" value Lunar Magic's own apply
+        // routine honours.
+        return Ok(Vec::new());
+    }
+    let pc = AddrPc::try_from_lorom(AddrSnes(snes)).map_err(|_| MwlError::BadAddress(snes))?.0 as usize;
+    let start = pc;
+    let end = start + MWL_PALETTE_PAYLOAD_LEN;
+    if end > rom_bytes.len() {
+        return Err(MwlError::Truncated { needed: end, have: rom_bytes.len() });
+    }
+    Ok(rom_bytes[start..end].to_vec())
 }
 
 /// Section 8 payload: this editor's native [`direct_map16`] encoding of the
@@ -591,23 +631,19 @@ fn write_to_bank(
     Ok(((bank as u32) << 16) | ((pc % 0x8000) as u32 + 0x8000))
 }
 
-/// Import an MWL file into `target_level` (0-based), repointing Layer 1,
-/// Layer 2 and sprite data into free space the same way the level editor's
-/// save path does.
-///
-/// `rom_bytes` is the raw ROM image; `header_offset` is `0x200` for
-/// SMC-headered ROMs, `0` otherwise.
 /// One secondary-entrance record from MWL section 5.
 ///
 /// Lunar Magic writes 8 bytes per entrance:
 ///
-///     0-1  entrance ID, 16-bit little endian
-///     2    value for the $05FA00 lane (bbffyyyy)
-///     3    value for the $05FC00 lane (xxxSSSSS)
-///     4    value for the $05FE00 lane
-///     5    value for the table at read3($05DC86)
-///     6    value for the table at read3($05DC8B)
-///     7    unused
+/// ```text
+/// 0-1  entrance ID, 16-bit little endian
+/// 2    value for the $05FA00 lane (bbffyyyy)
+/// 3    value for the $05FC00 lane (xxxSSSSS)
+/// 4    value for the $05FE00 lane
+/// 5    value for the table at read3($05DC86)
+/// 6    value for the table at read3($05DC8B)
+/// 7    unused
+/// ```
 ///
 /// Two independent community specifications agree on this layout byte for byte
 /// (`docs/reference/lm_mwl_sections_4_5.md`), and the three lane bit layouts it
@@ -626,9 +662,83 @@ pub struct MwlSecondaryEntrance {
 
 pub const MWL_SECONDARY_ENTRANCE_BYTES: usize = 8;
 
+/// MWL section 4 payload: 257 BGR555 words. Word 0 is the back area colour,
+/// then 256 colours forming a complete CGRAM image. Measured from Lunar Magic's
+/// own ROM writes rather than from a spec: every entry the table at `$0EF600`
+/// names in `hack.smc` points at 514 bytes whose 257 words all have bit 15
+/// clear, as BGR555 requires, behind a RATS tag whose size field reads 513.
+pub const MWL_PALETTE_PAYLOAD_LEN: usize = 0x202;
+
+/// Lunar Magic's per-level custom-palette pointer table: 3 bytes per level,
+/// 0x200 entries. A zero entry means the level uses SMW's shared palette
+/// system. The bank-$0E twin of the ExGFX table at `$0FF600`.
+const LM_CUSTOM_PALETTE_TABLE: u32 = 0x0EF600;
+
+/// `$0095E9 == 0x5C` is Lunar Magic's palette-engine-installed detector. It is
+/// what makes `$0EF600` safe to write: without the engine that address is
+/// vanilla bank-$0E code, and a pointer there would corrupt the game.
+const LM_PALETTE_ENGINE_FLAG: u32 = 0x0095E9;
+
+/// The inverse of `AddrPc::try_from_lorom` for data addresses. The forward
+/// mapping discards bit 15 because LoROM mirrors it, but a stored SNES pointer
+/// carries it: `hack.smc` holds `$14B834` for the payload at PC `$A3834`.
+fn pc_to_snes_pointer(pc: usize) -> u32 {
+    (((pc >> 15) & 0x7F) as u32) << 16 | ((pc & 0x7FFF) as u32) | 0x8000
+}
+
+/// Write a level's custom palette the way Lunar Magic stores it: a RATS-tagged
+/// 514-byte blob in free space, with a 3-byte pointer in the table at
+/// `$0EF600` naming the payload. Lunar Magic points at the payload rather than
+/// at the tag that precedes it, which is the opposite of the usual convention
+/// and is why this is written out longhand instead of reusing a helper.
+fn import_palette(
+    rom_bytes: &mut [u8], payload: &[u8], target_level: u32, header_offset: usize,
+) -> Result<(), MwlError> {
+    if payload.len() != MWL_PALETTE_PAYLOAD_LEN {
+        return Err(MwlError::BadSectionPayload(SECTION_PALETTE));
+    }
+
+    // Both checks below run before the first write, so a refusal cannot leave
+    // a half-written blob behind.
+    let flag_file = snes_to_file(LM_PALETTE_ENGINE_FLAG, header_offset)?;
+    if rom_bytes[flag_file] != 0x5C {
+        return Err(MwlError::NoPaletteEngine);
+    }
+
+    let total = 8 + payload.len(); // RATS tag + blob
+    let pc = crate::freespace::find_free_space(rom_bytes, total, 0x008000, header_offset)
+        .ok_or(MwlError::NoFreeSpace("custom palette", total))?;
+    let base = pc + header_offset;
+    if base + total > rom_bytes.len() {
+        return Err(MwlError::NoFreeSpace("custom palette", total));
+    }
+
+    // Standard RATS size semantics: the size field is payload_len - 1.
+    let size_field = (payload.len() - 1) as u16;
+    rom_bytes[base..base + 4].copy_from_slice(b"STAR");
+    rom_bytes[base + 4..base + 6].copy_from_slice(&size_field.to_le_bytes());
+    rom_bytes[base + 6..base + 8].copy_from_slice(&(!size_field).to_le_bytes());
+    rom_bytes[base + 8..base + total].copy_from_slice(payload);
+
+    // The table names the payload, which is the tag plus 8.
+    let snes = pc_to_snes_pointer(pc + 8);
+    write_snes(
+        rom_bytes,
+        LM_CUSTOM_PALETTE_TABLE + target_level * 3,
+        &[(snes & 0xFF) as u8, ((snes >> 8) & 0xFF) as u8, ((snes >> 16) & 0xFF) as u8],
+        header_offset,
+    )
+}
+
 /// Decode section 5. Both sources describe an 8-byte header before the records;
 /// the header is treated as opaque because neither says what is in it.
 pub fn decode_secondary_entrances(section: &[u8]) -> Result<Vec<MwlSecondaryEntrance>, MwlError> {
+    // An empty section means the level has no secondary entrances. Export writes
+    // it empty, so treating that as a malformed prefix would make every
+    // export-then-import round trip of a level fail.
+    if section.is_empty() {
+        return Ok(Vec::new());
+    }
     let (_, _, payload) = decode_section(SECTION_SECONDARY_ENTRANCES, section)?;
     if payload.len() % MWL_SECONDARY_ENTRANCE_BYTES != 0 {
         return Err(MwlError::BadSectionPayload(SECTION_SECONDARY_ENTRANCES));
@@ -648,6 +758,12 @@ pub fn decode_secondary_entrances(section: &[u8]) -> Result<Vec<MwlSecondaryEntr
         .collect()
 }
 
+/// Import an MWL file into `target_level` (0-based), repointing Layer 1,
+/// Layer 2 and sprite data into free space the same way the level editor's
+/// save path does.
+///
+/// `rom_bytes` is the raw ROM image; `header_offset` is `0x200` for
+/// SMC-headered ROMs, `0` otherwise.
 pub fn import_level(
     rom_bytes: &mut [u8], mwl: &MwlFile, target_level: u32, header_offset: usize,
 ) -> Result<(), MwlError> {
@@ -655,13 +771,23 @@ pub fn import_level(
         return Err(MwlError::BadLevelNumber(target_level));
     }
 
-    // Section 4 is not modelled: it holds a palette dump of the whole level,
-    // which is a different thing from this repo's v3.30 custom-palette feature
-    // (36 colours versus the 257 the specs describe). Refuse before writing
-    // anything, since every later step mutates `rom_bytes`.
-    if !mwl.sections[SECTION_PALETTE].is_empty() {
-        return Err(MwlError::UnsupportedSection(SECTION_PALETTE, "palette"));
-    }
+    // Section 4 is validated here rather than where it is written, so a refusal
+    // cannot leave the earlier steps' writes behind.
+    let palette_payload = if mwl.sections[SECTION_PALETTE].is_empty() {
+        None
+    } else {
+        let (_, _, payload) = decode_section(SECTION_PALETTE, &mwl.sections[SECTION_PALETTE])?;
+        if payload.len() != MWL_PALETTE_PAYLOAD_LEN {
+            return Err(MwlError::BadSectionPayload(SECTION_PALETTE));
+        }
+        // Needs Lunar Magic's palette engine, which is what makes $0EF600 a
+        // pointer table rather than vanilla bank-$0E code.
+        let flag_file = snes_to_file(LM_PALETTE_ENGINE_FLAG, header_offset)?;
+        if rom_bytes[flag_file] != 0x5C {
+            return Err(MwlError::NoPaletteEngine);
+        }
+        Some(payload)
+    };
 
     // Section 5 is validated here rather than where it is written, so a refusal
     // cannot leave the earlier steps' writes behind.
@@ -819,6 +945,11 @@ pub fn import_level(
         }
     }
 
+    // --- Section 4: custom palette ---
+    if let Some(payload) = &palette_payload {
+        import_palette(rom_bytes, payload, target_level, header_offset)?;
+    }
+
     // --- Section 5: secondary entrances ---
     //
     // The three vanilla lanes are written. The destination lane ($05F800,
@@ -883,6 +1014,105 @@ fn import_background(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A ROM with room for a palette blob and Lunar Magic's palette-engine flag
+    /// set, which is what makes `$0EF600` a pointer table rather than vanilla
+    /// bank-$0E code.
+    fn palette_test_rom() -> Vec<u8> {
+        // Free space is 0xFF fill, and the search never spans a LoROM bank
+        // boundary, so the expanded area starts at its own bank edge.
+        let mut rom = vec![0x00u8; 0x80000];
+        rom.extend(std::iter::repeat(0xFFu8).take(0x8000));
+        rom.resize(0x80000 + 0x2000, 0xFF);
+        let flag = snes_to_file(LM_PALETTE_ENGINE_FLAG, 0x200).unwrap();
+        rom[flag] = 0x5C;
+        rom
+    }
+
+    /// Follow a pointer the way the game would: SNES address back to PC.
+    fn payload_of(rom: &[u8], snes: u32) -> usize {
+        let pc = AddrPc::try_from_lorom(AddrSnes(snes)).unwrap().0 as usize;
+        pc + 0x200
+    }
+
+    /// The palette must land in the shape Lunar Magic itself writes, because
+    /// the layout was measured from its output rather than taken from a spec:
+    /// a RATS tag whose size field reads 513, sitting immediately before a
+    /// 514-byte payload, with the `$0EF600` entry naming the payload rather
+    /// than the tag.
+    #[test]
+    fn custom_palette_lands_in_lunar_magic_format() {
+        let mut rom = palette_test_rom();
+        let payload: Vec<u8> = (0..MWL_PALETTE_PAYLOAD_LEN).map(|i| (i % 251) as u8).collect();
+        import_palette(&mut rom, &payload, 7, 0x200).unwrap();
+
+        let entry = snes_to_file(LM_CUSTOM_PALETTE_TABLE + 7 * 3, 0x200).unwrap();
+        let snes = u32::from_le_bytes([rom[entry], rom[entry + 1], rom[entry + 2], 0]);
+        assert_ne!(snes, 0, "the $0EF600 entry was not written");
+
+        let pay = payload_of(&rom, snes);
+        assert_eq!(&rom[pay - 8..pay - 4], b"STAR", "expected a RATS tag before the payload");
+        let size = u16::from_le_bytes([rom[pay - 4], rom[pay - 3]]);
+        assert_eq!(size, (MWL_PALETTE_PAYLOAD_LEN - 1) as u16, "RATS size field is payload_len - 1");
+        let comp = u16::from_le_bytes([rom[pay - 2], rom[pay - 1]]);
+        assert_eq!(size ^ comp, 0xFFFF, "RATS validity check");
+        assert_eq!(&rom[pay..pay + MWL_PALETTE_PAYLOAD_LEN], &payload[..], "payload bytes");
+    }
+
+    /// Word 0 is the back area colour, so the first two bytes of the payload
+    /// must survive untouched - getting this wrong silently recolors the
+    /// backdrop, which is the failure this whole section was blocked on.
+    #[test]
+    fn back_area_colour_is_the_first_word() {
+        let mut rom = palette_test_rom();
+        let mut payload = vec![0xAAu8; MWL_PALETTE_PAYLOAD_LEN];
+        payload[0..2].copy_from_slice(&0x001Fu16.to_le_bytes());
+        import_palette(&mut rom, &payload, 0, 0x200).unwrap();
+
+        let entry = snes_to_file(LM_CUSTOM_PALETTE_TABLE, 0x200).unwrap();
+        let snes = u32::from_le_bytes([rom[entry], rom[entry + 1], rom[entry + 2], 0]);
+        let pay = payload_of(&rom, snes);
+        assert_eq!(u16::from_le_bytes([rom[pay], rom[pay + 1]]), 0x001F);
+    }
+
+    /// Without Lunar Magic's palette engine, `$0EF600` is vanilla bank-$0E
+    /// code. Writing a pointer there would corrupt the game, so this must
+    /// refuse and leave the ROM exactly as it was.
+    #[test]
+    fn palette_refuses_without_the_engine_and_leaves_the_rom_untouched() {
+        let mut rom = palette_test_rom();
+        let flag = snes_to_file(LM_PALETTE_ENGINE_FLAG, 0x200).unwrap();
+        rom[flag] = 0x00;
+        let before = rom.clone();
+        let payload = vec![0u8; MWL_PALETTE_PAYLOAD_LEN];
+
+        assert!(matches!(
+            import_palette(&mut rom, &payload, 3, 0x200),
+            Err(MwlError::NoPaletteEngine)
+        ));
+        assert_eq!(rom, before, "a refusal must not mutate the ROM");
+    }
+
+    #[test]
+    fn palette_refuses_a_wrong_length_before_writing() {
+        let mut rom = palette_test_rom();
+        let before = rom.clone();
+        assert!(matches!(
+            import_palette(&mut rom, &vec![0u8; 0x100], 0, 0x200),
+            Err(MwlError::BadSectionPayload(_))
+        ));
+        assert_eq!(rom, before);
+    }
+
+    /// The inverse mapping has to reproduce real pointers. `hack.smc` holds
+    /// `$14B834` for the payload at PC `$A3834`, so bit 15 - which the forward
+    /// LoROM mapping discards because it mirrors - is present in a stored
+    /// pointer. An implementation that forgets it writes an address 0x8000 low.
+    #[test]
+    fn snes_pointer_round_trips_a_real_entry() {
+        assert_eq!(pc_to_snes_pointer(0xA3834), 0x14B834);
+        assert_eq!(pc_to_snes_pointer(0xA778C), 0x14F78C);
+    }
 
     #[test]
     fn container_round_trip() {
@@ -1055,6 +1285,92 @@ mod tests {
     fn test_rom() -> Option<SmwRom> {
         let path = std::env::var("ROM_PATH").ok()?;
         SmwRom::from_file(&path).ok()
+    }
+
+
+    /// The layout this section writes was measured from Lunar Magic's own ROM
+    /// writes, so check it against the ROM rather than only against a synthetic
+    /// buffer: follow the existing `$0EF600` entries, confirm each names a
+    /// payload with a RATS tag immediately before it, then write one and confirm
+    /// the result has the same shape.
+    ///
+    /// `SmwRom::from_file` strips the SMC header, so `rom_bytes()` is headerless
+    /// and `header_offset` is 0 - not 0x200, which is the file's offset.
+    #[test]
+    #[ignore]
+    fn palette_matches_lunar_magic_layout_on_the_real_rom() {
+        let rom = test_rom().expect("ROM_PATH must point at a headered SMW ROM");
+        let bytes = rom.rom_bytes();
+        let hdr = 0;
+
+        let tbl = snes_to_file(LM_CUSTOM_PALETTE_TABLE, hdr).unwrap();
+        let mut followed = 0;
+        for lvl in 0..0x200u32 {
+            let e = tbl + (lvl * 3) as usize;
+            let snes = u32::from_le_bytes([bytes[e], bytes[e + 1], bytes[e + 2], 0]);
+            if snes == 0 {
+                continue; // no custom palette for this level
+            }
+            let pc = AddrPc::try_from_lorom(AddrSnes(snes)).unwrap().0 as usize;
+            let fo = pc + hdr;
+            assert_eq!(&bytes[fo - 8..fo - 4], b"STAR", "level {lvl} payload has no RATS tag before it");
+            let size = u16::from_le_bytes([bytes[fo - 4], bytes[fo - 3]]);
+            assert_eq!(size, (MWL_PALETTE_PAYLOAD_LEN - 1) as u16, "level {lvl} payload size");
+            followed += 1;
+        }
+        assert!(followed > 0, "expected at least one level with a custom palette");
+
+        // Writing one has to produce that same shape.
+        let mut written = bytes.to_vec();
+        let payload: Vec<u8> = (0..MWL_PALETTE_PAYLOAD_LEN).map(|i| (i % 251) as u8).collect();
+        import_palette(&mut written, &payload, 0x66, hdr).unwrap();
+
+        let e = tbl + (0x66 * 3) as usize;
+        let snes = u32::from_le_bytes([written[e], written[e + 1], written[e + 2], 0]);
+        let pc = AddrPc::try_from_lorom(AddrSnes(snes)).unwrap().0 as usize;
+        let fo = pc + hdr;
+        assert_eq!(&written[fo - 8..fo - 4], b"STAR");
+        assert_eq!(u16::from_le_bytes([written[fo - 4], written[fo - 3]]), (MWL_PALETTE_PAYLOAD_LEN - 1) as u16);
+        assert_eq!(&written[fo..fo + MWL_PALETTE_PAYLOAD_LEN], &payload[..]);
+    }
+
+
+
+    /// Export must carry a level's custom palette out verbatim, and must leave
+    /// the section empty for a level that uses SMW's shared palettes.
+    ///
+    /// `hack.smc` has custom palettes on levels 1, 2, 3, 4 and 6, so this
+    /// checks a level that has one and a level that does not rather than
+    /// asserting against a fixture.
+    #[test]
+    #[ignore]
+    fn export_carries_the_custom_palette_verbatim() {
+        let rom = test_rom().expect("ROM_PATH must point at a headered SMW ROM");
+        let bytes = rom.rom_bytes();
+
+        for lvl in [1u32, 2, 3, 4, 6] {
+            let file = export_level(&rom, lvl).unwrap();
+            let section = &file.sections[SECTION_PALETTE];
+            assert!(!section.is_empty(), "level {lvl} has a custom palette");
+            let (_, _, payload) = decode_section(SECTION_PALETTE, section).unwrap();
+            assert_eq!(payload.len(), MWL_PALETTE_PAYLOAD_LEN);
+
+            // The payload is the ROM blob unchanged, not a reordered copy.
+            let direct = export_palette(bytes, lvl).unwrap();
+            assert_eq!(payload, &direct[..], "level {lvl} payload");
+
+            // And every colour is a legal BGR555 word.
+            for w in payload.chunks_exact(2) {
+                assert!(u16::from_le_bytes([w[0], w[1]]) & 0x8000 == 0,
+                    "level {lvl} has a word with bit 15 set, which BGR555 never uses");
+            }
+        }
+
+        // A level without one exports an empty section, as Lunar Magic does.
+        for lvl in [0u32, 0x66] {
+            let file = export_level(&rom, lvl).unwrap();
+            assert!(file.sections[SECTION_PALETTE].is_empty(), "level {lvl} should export empty");
+        }
     }
 
     #[test]
@@ -1233,10 +1549,14 @@ mod tests {
         let screens = rom.levels[0x9].primary_header.level_length() as u32 + 1;
 
         // Scratch ROM with a custom height stored for level 0x9.
+        // These tests read the file raw, so the SMC header is still in it and
+        // every address has to account for it. Passing 0 used to make them read
+        // the wrong bytes and fail on any headered ROM.
         let mut bytes = std::fs::read(std::env::var("ROM_PATH").unwrap()).unwrap();
+        let hdr = if bytes.len() % 0x400 == 0x200 { 0x200 } else { 0 };
         let mut heights = LevelHeights::default();
         heights.set(0x9, 40, screens).unwrap();
-        heights.write_to_rom(&mut bytes, 0).unwrap();
+        heights.write_to_rom(&mut bytes, hdr).unwrap();
         assert_eq!(LevelHeights::parse(&bytes).unwrap().get(0x9), 40);
 
         // Export the level, then rewrite section 0 with a default (vanilla)
@@ -1257,15 +1577,18 @@ mod tests {
         }
     }
 
-    /// `import_level` used to check for unsupported sections 4 and 5 at the
-    /// END, after heights, background, ExAnimation, ExGFX and Direct Map16 had
-    /// already been written into the caller's buffer.
+    /// Every rejection in `import_level` has to happen before the first write.
     ///
-    /// This was latent rather than user-visible: the one production caller uses
-    /// `?`, so the failure propagated before the ROM reached disk. It is still
-    /// worth pinning down, because a function that mutates its argument and
-    /// then fails is a trap for the next caller that does not discard the
-    /// buffer.
+    /// The section checks used to sit at the END, after heights, background,
+    /// ExAnimation, ExGFX and Direct Map16 had already been written into the
+    /// caller's buffer. That was latent rather than user-visible - the one
+    /// production caller uses `?`, so the failure propagated before the ROM
+    /// reached disk - but a function that mutates its argument and then fails is
+    /// a trap for the next caller that does not discard the buffer.
+    ///
+    /// This used to trigger on an unsupported palette section. Section 4 is
+    /// implemented now, so it triggers on a wrong-length one instead; the
+    /// property under test is unchanged.
     #[test]
     #[ignore]
     fn rejected_import_leaves_rom_untouched() {
@@ -1281,8 +1604,8 @@ mod tests {
         let err = import_level(&mut bytes, &mwl, 0x105, 0);
 
         assert!(
-            matches!(err, Err(MwlError::UnsupportedSection(_, "palette"))),
-            "expected UnsupportedSection, got {err:?}"
+            matches!(err, Err(MwlError::BadSectionPayload(SECTION_PALETTE))),
+            "expected BadSectionPayload for the palette, got {err:?}"
         );
         assert_eq!(bytes, before, "a rejected import modified the ROM anyway");
     }
@@ -1291,9 +1614,11 @@ mod tests {
         let rom = test_rom().expect("ROM_PATH must point at a headerless SMW ROM");
         let mwl = export_level(&rom, level_num).unwrap();
 
-        // Import into a scratch copy of the ROM at the same level.
+        // Import into a scratch copy of the ROM at the same level. Read raw, so
+        // the SMC header is still present and the offset is not 0.
         let mut bytes = std::fs::read(std::env::var("ROM_PATH").unwrap()).unwrap();
-        import_level(&mut bytes, &mwl, level_num, 0).unwrap();
+        let hdr = if bytes.len() % 0x400 == 0x200 { 0x200 } else { 0 };
+        import_level(&mut bytes, &mwl, level_num, hdr).unwrap();
 
         // Re-export from the modified ROM: every payload must be identical
         // (only the source addresses in the prefixes change, since the data

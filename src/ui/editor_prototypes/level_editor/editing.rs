@@ -542,10 +542,13 @@ impl UiLevelEditor {
         let tx = rel.x.floor() as u32;
         let mut ty = rel.y.floor() as u32;
         // Dynamic dimensions (LM v3.00): the vanilla object stream encodes a
-        // 5-bit Y, so horizontal levels can only place rows 0-31. Lunar Magic
-        // reaches higher rows some other way — this comment used to name
-        // ext 01/03, which are screen jumps, not a tall-level mechanism — so
-        // clamp instead of producing an unsavable object.
+        // 5-bit Y, so horizontal levels can only place rows 0-31 directly.
+        // Lunar Magic reaches higher rows through 32-row BANDS carried by
+        // extended objects 01/03 — this comment claimed ext 01/03 were "not a
+        // tall-level mechanism", which a measured source disproves; they are
+        // screen jumps that ALSO carry a band. Band tracking is not
+        // implemented, so clamp rather than write an object that cannot be
+        // encoded. See docs/reference/lm_pipedream_contract.md.
         if !self.level_properties.is_vertical {
             ty = ty.min(31);
         }

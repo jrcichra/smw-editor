@@ -71,6 +71,14 @@ implements it should not reach for the v3.30 code first.
 
 ## Unresolved: which end of the dump holds the back area colour
 
+> **Settled elsewhere.** The answer is the FIRST word. Lunar Magic's own ROM
+> writes put "word 0 = back-area colour, then 256 BGR555 words" behind a RATS
+> tag whose size field reads 513, so SMW Speedruns was right and Ankouno was
+> wrong. See `lm_pipedream_contract.md`, and the implementation in
+> `crates/smwe-rom/src/mwl.rs`. The analysis below is kept because the reasoning
+> about two sources documenting two artifacts was correct, and it is what
+> prompted looking for a measured source instead.
+
 The two sources say different things:
 
 - SMW Speedruns: "Custom palettes contain all 257 colors the level uses, with
@@ -261,7 +269,43 @@ read3($05DC81)
 
 ---
 
+### Resolved: the trailing bytes are a version difference, not a conflict
+
+`lm_pipedream_contract.md` recorded an apparent disagreement about section 5's
+last three bytes: this file reads bytes 5 and 6 as values for two dynamically
+allocated tables, while the `sugar700` wiki describes "3 empty bytes padding".
+
+They are describing **different Lunar Magic versions**, and both are right.
+
+The spec table above has six columns - `$05F800`, `$05FA00`, `$05FC00`,
+`$05FE00`, `read3($05DC86)`, `read3($05DC8B)` - but its two rows do not both
+fill them:
+
+- the `< 3.00` row gives **four** bit-fields (`dddddddd`, `bbffyyyy`,
+  `xxxSSSSS`, `IPYXDAAA`), leaving the last two columns with nothing
+- the `3.00+` row gives **six** (`dddddddd`, `bbffyyyy`, `xxxSSSSS`, `IPYXDAAA`,
+  `EFYYYYYY`, `RLW-----`)
+
+`sugar700` documents Lunar Magic **2.52**, which is `< 3.00`, so padding is what
+it should see. This file's reading is the `3.00+` one. The PipeDream sample was
+measured on **3.40** and shows `CB 01 A9 08 0E 00 00 00` - bytes 5-7 zero - which
+fits both readings, since that level's entrances simply do not use the dynamic
+tables.
+
+So this repo's `dyn_86`/`dyn_8b` fields are correct for 3.00 and later, and
+refusing to import when either is non-zero remains the right behaviour: the
+tables are dynamically allocated, their base addresses are baked per ROM, and
+this repo does not locate them.
+
+A caution found while checking this: on `hack.smc` the bytes at `$05DC86`
+decode to `a9 07 85`, which is 65816 code (`LDA #$07` / `STA $D0`), not a
+pointer. The address in the spec is not reliably where a given ROM keeps it, so
+nothing here should try to read those tables directly.
+
+---
+
 ## Palette Data
+
 Palette data is normally handled by the primary level header . More information on parsing the data there can be found here (http://smwc.me/1314089) .
 
 Lunar Magic determines whether a level uses SMW's original palette system or a custom palette by a 24-bit table at $0EF600. If a level's pointer is $000000, it does not use a custom palette, else the value is used as a pointer to the palette data. Custom palettes contain all 257 colors the level uses, with the first color being the back area color.
