@@ -97,6 +97,12 @@ They document different artifacts:
 - The Ankouno page is "MWL File Format". Its palette section describes the
   section 4 payload inside the `.mwl` file.
 
+A second, independent implementation has since been found
+(`mwl_second_implementation.md`) which claims Lunar Magic rotates the payload when
+writing the `.mwl`, i.e. possibility 2 below. It is recorded there and not acted
+on, because the same source contradicts itself and it disagrees with a direct
+measurement of this repo's ROM. The question is now narrower than it was.
+
 So there are three possibilities, and this file cannot distinguish them:
 
 1. The `.mwl` payload is a byte-for-byte copy of the ROM palette, in which case
@@ -328,3 +334,36 @@ Red component
 
 It's worth noting that for proper conversion for these values to 24-bit RGB values, they should not only be multiplied by 8, but also scaled by a factor of 33/32 in order to span the full color space.
 
+
+---
+
+## Survey: four implementations, and what they agree on
+
+Four independent readers of the section-5 record were found. Tabulating them
+separates the settled parts from the contested ones.
+
+| | header | id | bytes 2-6 | byte 7 |
+|---|---|---|---|---|
+| SMW Speedruns + Ankouno (this file) | 8 | LE u16 | 3 lanes + 2 dyn tables | unused |
+| `sugar700` wiki (LM 2.52) | 8 | LE u16 | 3 lanes | padding |
+| `YungRaj/lunar-magic` | 8 | LE u16 | 5 named fields | reserved |
+| `trillllian/mwl-inserter` | 8 | LE u16 | 5 opaque bytes | not read |
+
+**The structure is not in doubt.** All four use an 8-byte section prefix, an
+8-byte record, and a little-endian 16-bit entrance id at bytes 0-1. That is what
+`decode_section` and `decode_secondary_entrances` in this repo do.
+
+**The semantics are.** Bytes 2-6 are five bytes in every reading, but three
+sources give three different meanings: three lane values plus two dynamically
+allocated tables, five named bit fields, or five opaque bytes. And two designs
+disagree on the destination - one leaves `$05F800` alone, one writes it from the
+target level.
+
+So the practical position is stronger than it looked: this repo's record handling
+is corroborated on every structural point by sources that never saw it, and only
+the interpretation of five bytes is open. That interpretation decides which ROM
+addresses an import writes to, which is why it cannot be guessed.
+
+`trillllian/mwl-inserter` is a partial tool by its own README - "Currently, only
+L1/L2/Sprite/secondary entrances are handled at all" - so it corroborates the
+parsing shape, not the writing.

@@ -1467,6 +1467,85 @@ mod tests {
         assert!(refused + imported == 4);
     }
 
+
+    /// The path a user actually takes: export a level that HAS a custom palette,
+    /// import it into another level, and check the palette landed.
+    ///
+    /// The unit tests call `import_palette` directly, and the only test that goes
+    /// through `import_level` uses a wrong-length payload to check refusal. So the
+    /// integration - decode section 4, validate, write - was untested.
+    #[test]
+    #[ignore]
+    fn importing_a_level_carries_its_palette_through_import_level() {
+        let rom = test_rom().expect("ROM_PATH must point at a headered SMW ROM");
+        let src = 1u32; // hack.smc has a custom palette here
+        let dst = 0x77u32;
+
+        let mwl = export_level(&rom, src).unwrap();
+        let (_, _, expected) = decode_section(SECTION_PALETTE, &mwl.sections[SECTION_PALETTE]).unwrap();
+        assert!(!expected.is_empty(), "level {src} should have a custom palette to carry");
+
+        let original = std::fs::read(std::env::var("ROM_PATH").unwrap()).unwrap();
+        let mut raw = original.clone();
+        let hdr = if raw.len() % 0x400 == 0x200 { 0x200 } else { 0 };
+        import_level(&mut raw, &mwl, dst, hdr).unwrap();
+
+        // Follow the destination's $0EF600 entry and compare against the source.
+        let entry = snes_to_file(LM_CUSTOM_PALETTE_TABLE + dst * 3, hdr).unwrap();
+        let snes = u32::from_le_bytes([raw[entry], raw[entry + 1], raw[entry + 2], 0]);
+        assert_ne!(snes, 0, "the destination's palette pointer was not written");
+        let pc = AddrPc::try_from_lorom(AddrSnes(snes)).unwrap().0 as usize;
+        assert_eq!(&raw[pc + hdr..pc + hdr + MWL_PALETTE_PAYLOAD_LEN], &expected[..],
+            "the palette written by import_level differs from the one exported");
+
+        // And the source must be untouched.
+        let src_entry = snes_to_file(LM_CUSTOM_PALETTE_TABLE + src * 3, hdr).unwrap();
+        assert_eq!(&raw[src_entry..src_entry + 3],
+            &original[src_entry..src_entry + 3],
+            "importing into {dst:#X} changed level {src:#X}'s palette entry");
+    }
+
+    /// Section 4 must carry PER-LEVEL data.
+    ///
+    /// This is the question that caught a wrong section-5 export: the vanilla
+    /// lane tables are indexed by entrance ID globally, so exporting "the
+    /// level's exits" by scanning them produced byte-identical output for every
+    /// level. Unit tests and round-trip tests both passed on that, because
+    /// neither asked whether different levels gave different results.
+    ///
+    /// Palettes genuinely are per-level, so this asserts both halves: some levels
+    /// have one, and they do not all share the same bytes.
+    #[test]
+    #[ignore]
+    fn exported_palettes_are_per_level_not_global() {
+        let rom = test_rom().expect("ROM_PATH must point at a headered SMW ROM");
+        let mut payloads: Vec<Vec<u8>> = Vec::new();
+        let mut with_palette = 0;
+        for lvl in 0..0x200u32 {
+            // Some levels cannot export at all (a background that is not 0x800);
+            // that is a pre-existing limit, not what this test is about.
+            let file = match export_level(&rom, lvl) {
+                Ok(f) => f,
+                Err(_) => continue,
+            };
+            if file.sections[SECTION_PALETTE].is_empty() {
+                continue;
+            }
+            with_palette += 1;
+            let (_, _, p) = decode_section(SECTION_PALETTE, &file.sections[SECTION_PALETTE]).unwrap();
+            payloads.push(p.to_vec());
+        }
+        assert!(with_palette > 0, "expected this ROM to have at least one custom palette");
+
+        let distinct: std::collections::HashSet<&Vec<u8>> = payloads.iter().collect();
+        assert!(
+            distinct.len() > 1,
+            "every level exported the same {} bytes - a palette export has to be per-level, \
+             the same mistake a global-lane scan makes",
+            payloads[0].len()
+        );
+    }
+
     #[test]
     #[ignore]
     fn export_level_105_shape() {
@@ -1849,3 +1928,4 @@ mod sec5_tests {
         assert_eq!(rom, before, "a refused import must not touch the ROM");
     }
 }
+

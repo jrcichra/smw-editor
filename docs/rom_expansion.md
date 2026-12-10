@@ -5,8 +5,12 @@ out of free space entirely.
 
 ## What it does
 
-Grows a LoROM image to 1 MB, 2 MB, or 4 MB (32 Mbit, the LoROM cap). A vanilla
-3 MB (24 Mbit) SMW ROM expands to 4 MB:
+Grows a LoROM image to 1 MB, 2 MB, or 4 MB (32 Mbit, the LoROM cap). Source sizes
+of 512 KB, 1 MB, 2 MB and 3 MB are accepted. A 3 MB image expands to 4 MB:
+
+Super Mario World itself is **512 KB**, not 3 MB — its cartridge is 4 megabits, and
+the ROM says so in its own header (size byte `0x09` = 2^9 KB, checksum `0xA0DA`).
+3 MB is a size a Lunar Magic hack can reach, which is why the expander accepts it.
 
 1. Appends `$FF`-filled banks to reach the target size.
 2. Rewrites the internal header:

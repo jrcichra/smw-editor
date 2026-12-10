@@ -104,8 +104,10 @@ pub fn rewrite_checksum(bytes: &mut [u8]) {
 /// sanity check, so a corrupt result fails here instead of downstream.
 pub fn expand_rom(rom: &Rom, target_size: usize) -> Result<Rom, ExpansionError> {
     let current = rom.bytes().len();
-    // 0x30_0000 is the vanilla SMW image (24 Mbit) — the size this editor exists
-    // for — so it has to be expandable like the smaller LoROM sizes.
+    // 0x30_0000 is accepted because a hack can reach it, not because vanilla SMW
+    // is that size: SMW's cartridge is 4 megabits, which is 512 KB (0x8_0000), and
+    // its own header says so (size byte 0x09). Every listed size has to be
+    // expandable.
     if !matches!(current, 0x8_0000 | 0x10_0000 | 0x20_0000 | 0x30_0000) {
         return Err(ExpansionError::UnsupportedSize(current));
     }
@@ -223,13 +225,15 @@ mod tests {
         assert_eq!(expansion_targets(0x40_0000), Vec::<usize>::new());
     }
 
-    /// Vanilla SMW is 24 Mbit = 3 MB and the dialog offers 4 MB for it, so the
-    /// expander has to accept that source size instead of refusing it.
+    /// A 3 MB image expanding to 4 MB. Not vanilla Super Mario World: SMW's
+    /// cartridge is 4 megabits, which is 512 KB, and its own header agrees
+    /// (size byte 0x09). This exercises a larger intermediate size that a hack
+    /// can reach, which the name used to describe as vanilla.
     #[test]
-    fn expands_vanilla_3m_smw_to_4m() {
+    fn expands_a_3m_image_to_4m() {
         let rom = synthetic_rom(0x30_0000, 0x0B);
         assert_eq!(expansion_targets(0x30_0000), vec![0x40_0000]);
-        let expanded = expand_rom(&rom, 0x40_0000).expect("3 MB SMW must expand to 4 MB");
+        let expanded = expand_rom(&rom, 0x40_0000).expect("a 3 MB image must expand to 4 MB");
         let bytes = expanded.bytes();
         assert_eq!(bytes.len(), 0x40_0000);
         assert!(bytes[0x30_0000..].iter().all(|&b| b == 0xFF), "new space must be $FF fill");

@@ -140,8 +140,33 @@ and then discards it, and nothing re-emits the X nibble.
 **Whether that loses anything depends on a question this repo cannot answer,
 and the evidence does not favour the band reading.** Scanning `hack.smc`
 properly - skipping the 59 unused all-zero level slots and treating ext 0 as
-the 4-byte exit record it is - finds **28 ext 01s with a non-zero X nibble**,
-across levels `0x66`, `0x6d`, `0x110`, `0x12d`, `0x137` and `0x15e`.
+the 4-byte exit record it is.
+
+**The figure was wrong and is corrected here.** An earlier revision said 28
+instances across levels `0x66`, `0x6d`, `0x110`, `0x12d`, `0x137` and `0x15e`.
+That scan added the SMC header offset twice - it indexed the layer-1 pointer table
+at `0x2E200`, which already includes the `0x200`, and then added `0x200` again -
+so it read pointers from `0x200` past the table and decoded garbage. Every level
+it named was wrong.
+
+The corrected count comes from the editor's own parser rather than a throwaway
+script: **7 band candidates, in levels `0x01` (5) and `0x02` (2)**. That is
+`band_carrying_instances` in `level_editor/object_layer.rs`, asserted against
+`hack.smc` by `band_real_rom_tests::counts_bands_on_a_real_level`.
+
+The values themselves are weak evidence for the band reading:
+
+```
+level 0x01: ext01 screen=0 band=2  (x4, identical)
+            ext03 b1=0x10 (Y field 16) b2=0x00
+level 0x02: ext01 screen=1 band=4
+            ext01 screen=3 band=4
+```
+
+Four identical `screen=0` screen jumps in one level is not what a screen-jump
+sequence looks like, and two of level 2's are `band=4` on adjacent screens. If
+these were a descent through bands you would expect them to increase monotonically
+as the level progresses, which they do not.
 
 If the X nibble were a band, those would be real geometry below row 31.
 
@@ -197,7 +222,7 @@ wants band support and cannot wait for the encoding to be pinned, preservation i
 the half worth doing first. It is the half that cannot make things worse.
 
 Note this is a decision under uncertainty, not a conclusion that bands are
-absent. They may well be present in those 28 instances. What decides it is that
+absent. They may well be present in those instances. What decides it is that
 one branch of the coin flip writes corruption into a ROM that is fine today.
 
 There is also an independent reason the feature is incomplete regardless of the

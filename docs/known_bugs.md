@@ -230,3 +230,40 @@ and these write structured tag-plus-payload blocks rather than object streams.
 Recorded rather than refactored: there is no reproduction, and rewriting six
 allocators on a guess is how the layer-2 bug would have been introduced in the
 first place. If one of these ever collides, the fix is the same cursor.
+
+---
+
+## MWL section 5 export cannot be done by reading the lanes
+
+Attempted, tested, and reverted. The reasoning is worth keeping because it looks
+right until you check what the tables are indexed by.
+
+The obvious implementation reads the four vanilla lane tables at `$05F800`,
+`$05FA00`, `$05FC00` and `$05FE00`, and writes an 8-byte record for every entrance
+whose lanes are non-zero. It compiles, it round-trips through `decode_secondary_entrances`,
+and it produces plausible-looking output.
+
+**It is wrong, and the test that caught it is the point.** Those tables are indexed
+by *entrance ID*, globally - not by level. So exporting "this level's secondary
+exits" by scanning them gives the same bytes for every level:
+
+```
+PROBE level 0x105: section5 = 344 bytes
+PROBE level 0x001: section5 = 344 bytes
+PROBE level 0x009: section5 = 344 bytes
+PROBE level-independent: true
+```
+
+An exported `.mwl` would claim every exit in the ROM belongs to whichever level was
+exported. Importing it somewhere else would define exits the level never had.
+
+### What a correct implementation needs
+
+The level's exits are the ones its **object stream** references - extended object
+`0x02` is a secondary exit and, per the PipeDream contract, consumes two extra
+stream bytes carrying the exit word. Section 5 should list those entrance IDs and
+their lane values, not every non-zero lane in the ROM.
+
+That needs the exit word's bit layout, which is not pinned by any source found
+here - the same class of unknown as the dynamic tables' address. So section 5 stays
+empty on export, which loses information but does not invent it.

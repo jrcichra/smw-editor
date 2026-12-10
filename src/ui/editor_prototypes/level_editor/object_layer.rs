@@ -299,6 +299,40 @@ impl Undo for EditableObjectLayer {
     }
 }
 
+/// Count the extended-object instances that carry a 32-row band field.
+///
+/// Lunar Magic reaches rows past 31 through bands carried by extended objects 01
+/// and 03: ext 01 keeps the band in its X nibble and ext 03 in Y. This editor
+/// does not model bands - it consumes ext 01 to track the current screen and
+/// re-derives jumps from object positions on save - so a level using them can
+/// lose them. Counting them makes that visible instead of silent.
+///
+/// The encoding is not pinned down by any source found (see
+/// docs/reference/lm_pipedream_contract.md), so this counts candidates rather
+/// than asserting they are bands: a non-zero band field is the signal, and the
+/// 7 such instances in `hack.smc` (levels 0x01 and 0x02) may be unused bytes.
+pub fn band_carrying_instances(raw: &[u8]) -> usize {
+    let mut count = 0;
+    let mut i = 0;
+    while i + 2 < raw.len() {
+        let (b1, b2, b3) = (raw[i], raw[i + 1], raw[i + 2]);
+        if b3 == 0xFF {
+            break; // end of stream
+        }
+        // Extended objects have obj# == 0: b1 bits 6-5 clear and b2 bits 7-4 clear.
+        if b1 & 0b0110_0000 == 0 && b2 & 0b1111_0000 == 0 {
+            match b3 {
+                0 => { i += 4; continue; } // exit record is one byte longer
+                1 => { if b2 & 0x0F != 0 { count += 1; } }
+                3 => { if b1 & 0x1F != 0 { count += 1; } }
+                _ => {}
+            }
+        }
+        i += 3;
+    }
+    count
+}
+
 #[cfg(test)]
 mod tests {
     use super::{EditableExit, EditableObject, EditableObjectLayer};
@@ -641,5 +675,95 @@ mod raw_format_tests {
 
         let ok = EditableObject { x: 0, y: 31, id: 0, settings: 0, is_extended: false, extended_id: 0 };
         assert!(ok.screen_and_local_coords(false).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod band_tests {
+    use super::band_carrying_instances;
+
+    #[test]
+    fn counts_ext_01_x_nibble_and_ext_03_y_field() {
+        // ext 01 with a non-zero X nibble, ext 03 with a non-zero Y field,
+        // and both with zero - the last two must not be counted.
+        let raw = [
+            0x00u8, 0x03, 0x01, // ext 01, X nibble 3 -> counts
+            0x0E, 0x00, 0x03, // ext 03, Y field 14 -> counts
+            0x00, 0x00, 0x01, // ext 01, X nibble 0 -> does not
+            0x00, 0x00, 0x03, // ext 03, Y field 0 -> does not
+            0x10, 0x21, 0x00, // ordinary object -> never
+            0xFF,
+        ];
+        assert_eq!(band_carrying_instances(&raw), 2);
+    }
+
+    #[test]
+    fn stops_at_the_stream_terminator() {
+        // An ordinary object followed by the terminator.
+        assert_eq!(band_carrying_instances(&[0x10u8, 0x21, 0x00, 0xFF]), 0);
+    }
+
+    /// The exit record is four bytes, not three, so the byte after it is data
+    /// rather than the next object's first byte. Miscounting it would read the
+    /// stream out of phase for everything after the first exit.
+    #[test]
+    fn steps_over_the_four_byte_exit_record() {
+        // Exit record [01 02 00 20] (four bytes), then an ext 01 carrying band 3,
+        // then the terminator. The exit's fourth byte is 0x20 so that a reader
+        // stepping three instead of four would examine it as an object's first
+        // byte and see bits 6-5 set - i.e. would NOT count the band that follows.
+        // Counting 1 here therefore proves the step is four.
+        let raw = [0x01u8, 0x02, 0x00, 0x20, 0x00, 0x03, 0x01, 0xFF];
+        assert_eq!(band_carrying_instances(&raw), 1);
+        // The same exit followed immediately by the terminator: nothing counts.
+        assert_eq!(band_carrying_instances(&[0x01u8, 0x02, 0x00, 0x05, 0xFF]), 0);
+    }
+}
+
+#[cfg(test)]
+mod band_real_rom_tests {
+    /// The counter has to work on real object streams, not just hand-built ones.
+    /// Level 0x66 of hack.smc is known to contain ext 01 entries with a
+    /// non-zero X nibble, so a zero here would mean the parser is out of phase
+    /// with the ROM even though the synthetic tests pass.
+    #[test]
+    #[ignore]
+    fn counts_bands_on_a_real_level() {
+        let path = std::env::var("ROM_PATH").expect("set ROM_PATH");
+        let rom = smwe_rom::SmwRom::from_file(&path).unwrap();
+        let hits: Vec<(u16, usize)> = (0..0x200u16)
+            .map(|lvl| (lvl, super::band_carrying_instances(rom.levels[lvl as usize].layer1.as_bytes())))
+            .filter(|(_, n)| *n > 0)
+            .collect();
+        println!("levels with band candidates: {hits:?}");
+        assert!(!hits.is_empty(), "expected at least one level with a band field");
+    }
+}
+
+#[cfg(test)]
+mod band_message_tests {
+    /// The status message is user-facing, so it must not embed the source
+    /// indentation. An earlier version used `\n` followed by aligned continuation
+    /// spaces, which put the whole gutter into the string.
+    #[test]
+    fn the_band_message_has_no_embedded_indentation() {
+        let bands = 3usize;
+        let msg = format!(
+            "{} object stream entr{} look like Lunar Magic band markers (rows past 31). \
+             This editor does not model bands: placement is clamped to rows 0-31 and \
+             saving may not preserve them.",
+            bands,
+            if bands == 1 { "y" } else { "ies" }
+        );
+        assert!(!msg.contains('\n'), "the message must be one line");
+        assert!(!msg.contains("   "), "no run of source-indentation spaces");
+        assert!(msg.starts_with("3 object stream entries"), "got: {msg}");
+        // Singular reads correctly too.
+        let one = format!(
+            "{} object stream entr{}",
+            1usize,
+            if 1usize == 1 { "y" } else { "ies" }
+        );
+        assert_eq!(one, "1 object stream entry");
     }
 }

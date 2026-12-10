@@ -2163,6 +2163,28 @@ impl UiLevelEditor {
             self.entrance_extras_dirty = false;
             let layer1 = EditableObjectLayer::from_level(level);
             self.layer1 = UndoableData::new(layer1);
+            // Lunar Magic reaches rows past 31 through 32-row bands carried by
+            // extended objects 01/03. This editor does not model them, so say so
+            // rather than silently re-deriving the stream without the band.
+            //
+            // Cleared unconditionally first: nothing else resets this channel on a
+            // level switch, so without this a warning set on a banded level would
+            // stay on screen after switching to one with none.
+            self.mwl_status = None;
+            let bands = object_layer::band_carrying_instances(level.layer1.as_bytes());
+            if bands > 0 {
+                // Worded as "look like", not "are": the counter reports candidates,
+                // because no source pins the encoding and the fields found in
+                // hack.smc do not look like a band sequence. Saying they are
+                // bands would be the same overstatement the docs correct.
+                self.mwl_status = Some(format!(
+                    "{} object stream entr{} look like Lunar Magic band markers (rows past 31). \
+                     This editor does not model bands: placement is clamped to rows 0-31 and \
+                     saving may not preserve them.",
+                    bands,
+                    if bands == 1 { "y" } else { "ies" }
+                ));
+            }
             self.direct_map16 =
                 UndoableData::new(EditableDirectMap16::from_rom_data(&self.rom.direct_map16, self.level_num));
             self.sprites = UndoableData::new(EditableSpriteLayer::from_level(level));
