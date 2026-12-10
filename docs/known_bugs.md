@@ -578,3 +578,24 @@ write it. The refusal at least leaves the ROM unchanged and says why.
 What would settle it is a Lunar Magic export of a level using X/Y position method 2
 for a secondary entrance, compared against the same entrance's ROM bytes - the
 comparison that would also decode the byte-4 transform, which is still unknown.
+
+---
+
+## Two real-ROM tests broken by the palette rotation, invisible because ignored tests do not run in the suite
+
+Adding the one-word rotation to section 4 broke two `#[ignore]`d real-ROM tests. They
+asserted the ROM received the payload verbatim, which stopped being true.
+
+The workspace suite stayed green through it. `cargo test --workspace` does not run
+ignored tests, so a broken real-ROM test is invisible until someone runs
+`-- --ignored` explicitly. Both had been failing for many commits.
+
+Found while checking the section-5 export at scale, which required running the ignored
+tests. Fixed by comparing against the rotated payload, and in the second case against
+the ROM-order bytes rather than the file-order ones.
+
+### The general lesson
+
+`#[ignore]` is not "this test is optional", it is "this test does not run". A test
+that does not run cannot protect anything. Anything asserted only there needs a second
+run to be believed, and the suite's exit code will not tell you.

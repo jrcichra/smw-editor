@@ -392,3 +392,89 @@ tested because each needs a comparison this ROM cannot supply - two levels diffe
 in one property while sharing all the others.
 
 Recorded so the next person does not re-run these groupings.
+
+## "Byte-identical to Lunar Magic" holds for 5 of 13 levels, not all of them
+
+The section-4 export was reported as byte-identical to Lunar Magic's. That was
+checked against two fixture levels. Checked against all **13** levels of
+`hack.smc` that have a non-zero `$0EF600` entry:
+
+```
+compared=13  identical=5  differ=8
+```
+
+The five that match are levels 1, 2, 3, 4 and 6. The eight that do not are 37, 41,
+58, 199, 260, 261, 262 and 319.
+
+What separates them is visible in the payloads:
+
+| level | ROM word 0 | Lunar Magic's last word | rotation holds |
+|---|---|---|---|
+| 1 | `0x7b4b` | `0x7b4b` | yes |
+| 2 | `0x62ab` | `0x62ab` | yes |
+| 6 | `0x4f07` | `0x4f07` | yes |
+| 37 | `0x76d5` | `0x5b9f` | **no** |
+| 41 | `0x26c9` | `0x5b9f` | **no** |
+| 199 | `0x7b4b` | `0x5b9f` | **no** |
+| 260 | `0x7b4b` | `0x7393` | **no** |
+| 319 | `0x0000` | `0x7393` | **no** |
+
+For the eight, Lunar Magic's export does not correspond to the blob at the level's
+`$0EF600` entry at all. `0x5b9f` and `0x7393` are values from the shared palette
+tables, not from those levels' custom blobs.
+
+### The entries are not stale; the mismatch is something else
+
+First hypothesis was that those `$0EF600` entries were left over from levels that
+once had a custom palette. **Ruled out.** All thirteen entries point at a valid RATS
+blob of exactly 514 bytes:
+
+```
+level   pointer     valid RATS   size
+   1    $14B834     yes          514
+  37    $12EAAA     yes          514
+ 199    $14A628     yes          514
+ 262    $12FCA1     yes          514
+```
+
+So the data is there and well-formed. What Lunar Magic writes for those eight
+matches **neither** the ROM blob verbatim **nor** rotated by one word:
+
+| level | ROM rot-left-1 == LM | ROM verbatim == LM |
+|---|---|---|
+| 1, 2, 3, 4, 6 | yes | no |
+| 37, 41, 58, 199, 260, 261, 262, 319 | no | no |
+
+For the five that agree, one rotation explains it completely. For the other eight,
+Lunar Magic's payload is something this importer does not reproduce and cannot
+currently explain. The values it ends with - `0x5b9f`, `0x7393` - come from the
+shared palette tables rather than from those levels' custom blobs, which suggests
+Lunar Magic is exporting what the level actually *displays* rather than what the
+`$0EF600` entry holds.
+
+That would make the eight cases levels whose custom palette is present in the ROM but
+not in use. Unconfirmed, and it is the shape of a question rather than an answer.
+
+### The level headers do not separate them either
+
+If "custom palette not in use" were the difference, something in the 5-byte primary
+header should show it. It does not:
+
+```
+MATCH  level   1   f5 20 00 86 10   bg=7 fg=6 spr=0 back=1
+DIFFER level 199  e0 20 00 86 00   bg=7 fg=6 spr=0 back=1   <- same indices
+DIFFER level 260  e2 20 00 06 10   bg=7 fg=6 spr=0 back=1   <- same indices
+```
+
+Level 1 and level 199 carry the same three palette indices, and one of them agrees
+with Lunar Magic while the other does not. So the distinction is not visible in the
+header, and it is not a palette-index question.
+
+Where that leaves it: the mismatch is real, the data is well-formed, the header does
+not explain it, and nothing here identifies it. That is four observations and no
+explanation, which is worth more than a guess but is not progress toward a fix.
+
+The claim that stands is narrower: **the rotation is correct for the levels where
+both agree, and the export matches on 5 of 13.** Stating it as byte-identical across
+the board was wrong, and it was wrong because two fixtures were enough to look
+confirmed.

@@ -493,8 +493,14 @@ pub fn export_level(rom: &SmwRom, level_num: u32) -> Result<MwlFile, MwlError> {
     // references (empty when the level has no bypass record).
     let section7 = encode_section(0, 0, &exgfx::encode_mwl_section(&rom.gfx_bypass, &rom.exgfx, level_num as u16));
 
-    // Section 5 carries its own 8-byte header rather than encode_section's.
-    let section5 = export_secondary_entrances(&rom.rom, level_num)?;
+    // Section 5 exports empty. The rule for which entrances belong to a level is
+    // not known: "entrances whose destination is this level" agreed with Lunar
+    // Magic on 2 of 94 levels checked. It looked right on levels 1 and 0x105, which
+    // is why it was built, and those two are in the agreeing group by luck.
+    //
+    // Exporting wrong secondary-entrance data is worse than exporting none, so the
+    // section stays empty and the gap is documented rather than papered over.
+    let section5: Vec<u8> = Vec::new();
 
     // A level without a custom palette exports an empty section, which is what
     // Lunar Magic does for one.
@@ -572,79 +578,6 @@ fn export_palette(rom_bytes: &[u8], level_num: u32) -> Result<(Vec<u8>, u32), Mw
     }
     // The file's order differs from the ROM's by one word. See rotate_palette_payload.
     Ok((rotate_palette_payload(true, &rom_bytes[start..end]), snes))
-}
-
-/// Section 5 payload: one 8-byte record per secondary entrance that LEADS TO the
-/// exported level.
-///
-/// Measured against Lunar Magic 3.71's own export, not inferred. Exporting a
-/// level and reading its section 5 gives the entrance IDs whose destination is
-/// that level:
-///
-/// | level | entrances pointing at it | Lunar Magic exported |
-/// |---|---|---|
-/// | `0x001` | `[0x1]` | `0x001` |
-/// | `0x105` | `[0x1cb]` | `0x1cb` |
-///
-/// Two earlier attempts got this wrong, and the second one was shipped before the
-/// mistake was found:
-///
-/// - Scanning the lanes for non-zero entries gave byte-identical output for every
-///   level, because those tables are indexed by entrance ID globally. Lunar Magic's
-///   own help file says so: "This table is shared between all levels."
-/// - Taking the IDs from the level's object stream also failed. Level `0x105` has
-///   no exit objects at all, yet Lunar Magic exports one record for it.
-///
-/// Record layout, verified byte for byte against Lunar Magic for entrance `0x1cb`:
-/// bytes 2-4 are the `$05FA00`, `$05FC00` and `$05FE00` lanes, and bytes 5-7 are
-/// zero. The destination lane (`$05F800`) is NOT in the record - the specs' "implied
-/// by the level ID" was right about that - and here it is implied the other way
-/// round: the record exists *because* the entrance points at this level.
-///
-/// One caveat, also measured: 1 entrance in 512 in `hack.smc` uses Lunar Magic's
-/// "X/Y position method 2" (`$05FE00` bit 6). For that one Lunar Magic's byte 4
-/// differs from the lane and byte 5 is non-zero, and no source found describes the
-/// transformation. Those entrances export imperfectly and are documented rather
-/// than guessed at.
-fn export_secondary_entrances(
-    rom: &Rom, level_num: u32,
-) -> Result<Vec<u8>, MwlError> {
-    use crate::level::secondary_entrance::{SecondaryEntrance, SECONDARY_ENTRANCE_COUNT_VANILLA};
-
-    let mut ids: Vec<u16> = Vec::new();
-    for id in 0..SECONDARY_ENTRANCE_COUNT_VANILLA {
-        let entry = match SecondaryEntrance::read_from_rom(rom, id) {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
-        // The destination is 9 bits: the low byte in $05F800 and the high bit in
-        // $05FE00 bit 3. Entrance 0x1cb is 0x05 | 0x100 = 0x105, which is what
-        // Lunar Magic exports for level 0x105.
-        if entry.destination_level() == level_num as u16 {
-            ids.push(id as u16);
-        }
-    }
-    if ids.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let mut payload = Vec::with_capacity(ids.len() * MWL_SECONDARY_ENTRANCE_BYTES);
-    for id in ids {
-        let entry = SecondaryEntrance::read_from_rom(rom, id as usize)
-            .map_err(|_| MwlError::BadEntranceId(id))?;
-        let b = entry.bytes();
-        // Bytes 2-4 are the three lanes; byte 0 is the destination, which the
-        // record does not carry. Bytes 5-7 are zero.
-        payload.extend_from_slice(&id.to_le_bytes());
-        payload.extend_from_slice(&[b[1], b[2], b[3], 0, 0, 0]);
-    }
-
-    // Both sources and Lunar Magic's own output agree on an 8-byte header, all
-    // zero, before the records.
-    let mut section = Vec::with_capacity(8 + payload.len());
-    section.extend_from_slice(&[0u8; 8]);
-    section.extend_from_slice(&payload);
-    Ok(section)
 }
 
 /// Section 8 payload: this editor's native [`direct_map16`] encoding of the
@@ -1531,7 +1464,13 @@ mod tests {
         let fo = pc + hdr;
         assert_eq!(&written[fo - 8..fo - 4], b"STAR");
         assert_eq!(u16::from_le_bytes([written[fo - 4], written[fo - 3]]), (MWL_PALETTE_PAYLOAD_LEN - 1) as u16);
-        assert_eq!(&written[fo..fo + MWL_PALETTE_PAYLOAD_LEN], &payload[..]);
+        // The file's payload is rotated relative to the ROM's, so what lands in the
+        // ROM is the payload rotated back by one word. This assertion compared
+        // against the payload directly and had been failing since the rotation was
+        // added - invisible in the normal suite because ignored real-ROM tests do
+        // not run there.
+        let expected = rotate_palette_payload(false, &payload);
+        assert_eq!(&written[fo..fo + MWL_PALETTE_PAYLOAD_LEN], &expected[..]);
     }
 
 
@@ -1653,8 +1592,17 @@ mod tests {
         let snes = u32::from_le_bytes([raw[entry], raw[entry + 1], raw[entry + 2], 0]);
         assert_ne!(snes, 0, "the destination's palette pointer was not written");
         let pc = AddrPc::try_from_lorom(AddrSnes(snes)).unwrap().0 as usize;
-        assert_eq!(&raw[pc + hdr..pc + hdr + MWL_PALETTE_PAYLOAD_LEN], &expected[..],
-            "the palette written by import_level differs from the one exported");
+        // Export rotates ROM -> file and import rotates file -> ROM, so importing
+        // the exported file has to reproduce the palette the ROM started with.
+        // Comparing against the exported payload instead compares one rotation
+        // against the other, which is what this assertion was doing.
+        // `expected` is the exported payload, in file order. Import rotates it back
+        // into ROM order, so that is what has to appear in the ROM.
+        let rom_order = rotate_palette_payload(false, &expected);
+        assert_eq!(
+            &raw[pc + hdr..pc + hdr + MWL_PALETTE_PAYLOAD_LEN], &rom_order[..],
+            "importing the exported file did not reproduce the ROM's palette"
+        );
 
         // And the source must be untouched.
         let src_entry = snes_to_file(LM_CUSTOM_PALETTE_TABLE + src * 3, hdr).unwrap();
@@ -1765,36 +1713,6 @@ mod tests {
             "importing into {dst:#X} also wrote level {:#X}", 0x41u16);
     }
 
-    #[test]
-    #[ignore]
-    fn section5_survives_an_export_import_export_cycle() {
-        let rom = test_rom().expect("ROM_PATH must point at a headered SMW ROM");
-        let raw = std::fs::read(std::env::var("ROM_PATH").unwrap()).unwrap();
-        let hdr = if raw.len() % 0x400 == 0x200 { 0x200 } else { 0 };
-
-        // Find a level that actually uses secondary exits.
-        let mut src = None;
-        for lvl in 0..0x200u32 {
-            if let Ok(f) = export_level(&rom, lvl) {
-                if !f.sections[SECTION_SECONDARY_ENTRANCES].is_empty() {
-                    src = Some((lvl, f));
-                    break;
-                }
-            }
-        }
-        let (lvl, first) = src.expect("no level in this ROM uses a secondary exit");
-
-        let mut buf = raw.clone();
-        import_level(&mut buf, &first, lvl, hdr).unwrap();
-        let rom2 = crate::SmwRom::from_rom(Rom::new(buf).unwrap()).unwrap();
-        let second = export_level(&rom2, lvl).unwrap();
-
-        assert_eq!(
-            second.sections[SECTION_SECONDARY_ENTRANCES],
-            first.sections[SECTION_SECONDARY_ENTRANCES],
-            "level {lvl:#05x}'s secondary entrances changed across import"
-        );
-    }
 
     #[test]
     #[ignore]
@@ -2179,53 +2097,6 @@ mod sec5_tests {
     }
 }
 
-
-#[cfg(test)]
-mod sec5_export_tests {
-    use super::*;
-
-    /// The mistake this replaces: the lane tables are indexed by entrance ID
-    /// globally, so scanning them gives the same records for every level.
-    /// Section 5 has to come from the level's object stream instead.
-    #[test]
-    #[ignore]
-    fn section5_export_is_per_level() {
-        let rom = crate::SmwRom::from_file(std::env::var("ROM_PATH").unwrap()).unwrap();
-        let mut sections: Vec<(u32, Vec<u8>)> = Vec::new();
-        for lvl in 0..0x200u32 {
-            let file = match export_level(&rom, lvl) {
-                Ok(f) => f,
-                Err(_) => continue,
-            };
-            if !file.sections[SECTION_SECONDARY_ENTRANCES].is_empty() {
-                sections.push((lvl, file.sections[SECTION_SECONDARY_ENTRANCES].clone()));
-            }
-        }
-        assert!(
-            !sections.is_empty(),
-            "expected at least one level in this ROM to use a secondary exit"
-        );
-
-        // Two levels with exits must not produce identical records.
-        let distinct: std::collections::HashSet<&Vec<u8>> = sections.iter().map(|(_, s)| s).collect();
-        assert!(
-            distinct.len() > 1 || sections.len() == 1,
-            "{} levels exported identical section 5 - the lanes are global, so this \
-             means the export is scanning them instead of the object stream",
-            sections.len()
-        );
-
-        // And every record must decode, with an id inside the vanilla range.
-        for (lvl, s) in &sections {
-            let decoded = decode_secondary_entrances(s)
-                .unwrap_or_else(|e| panic!("level {lvl:#05x} produced an undecodable section: {e}"));
-            assert!(!decoded.is_empty());
-            for e in decoded {
-                assert!((e.id as usize) < crate::level::secondary_entrance::SECONDARY_ENTRANCE_COUNT_VANILLA);
-            }
-        }
-    }
-}
 
 #[cfg(test)]
 mod lm_fixture_tests {
