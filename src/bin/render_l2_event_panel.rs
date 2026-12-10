@@ -15,15 +15,6 @@ use ab_glyph::{Font, FontRef, Glyph, Point, PxScale, ScaleFont};
 use image::{Rgb, RgbImage};
 use smwe_rom::overworld::{L2EventEntry, L2EventKind, OverworldL2Events, OW_EVENT_COUNT};
 
-const SANS: &str = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
-const MONO: &str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf";
-
-fn load_font(path: &str) -> FontRef<'static> {
-    let data = std::fs::read(path).unwrap_or_else(|_| panic!("font not found: {path}"));
-    let leaked: &'static [u8] = Box::leak(data.into_boxed_slice());
-    FontRef::try_from_slice(leaked).expect("font parse")
-}
-
 fn draw_text(img: &mut RgbImage, font: &FontRef, text: &str, x: i32, baseline_y: i32, px: f32, color: Rgb<u8>) {
     let scaled = font.as_scaled(PxScale::from(px));
     let mut caret_x = x as f32;
@@ -42,7 +33,9 @@ fn draw_text(img: &mut RgbImage, font: &FontRef, text: &str, x: i32, baseline_y:
                 if px_x >= 0 && px_y >= 0 {
                     let (px_x, px_y) = (px_x as u32, px_y as u32);
                     if px_x < img.width() && px_y < img.height() {
-                        let a = (v * 255.0) as u16;
+                        // Full coverage can round to exactly 256.0, which would
+                        // underflow the inverse.
+                        let a = ((v * 255.0) as u16).min(255);
                         let inv = 255 - a;
                         let d = img.get_pixel(px_x, px_y).0;
                         let s = color.0;
@@ -72,19 +65,19 @@ fn describe(entry: &L2EventEntry) -> String {
     }
 }
 
-use smw_editor::render_util::fill_rect;
-fn main() {
+use smw_editor::render_util::{fill_rect, load_font, MONO_CANDIDATES, SANS_CANDIDATES};
+fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let rom_path = args.iter().find_map(|a| a.strip_prefix("--rom=")).unwrap_or("smw.smc");
     let out = args.iter().find_map(|a| a.strip_prefix("--out=")).unwrap_or("l2-events-panel.png");
 
-    let raw = std::fs::read(rom_path).expect("cannot read ROM");
-    let rom_bytes = if raw.len() % 0x400 == 0x200 { raw[0x200..].to_vec() } else { raw };
-    let rom = smwe_rom::snes_utils::rom::Rom::new(rom_bytes).expect("rom parse");
-    let l2 = OverworldL2Events::parse(&rom).expect("L2 events parse");
+    let sans = load_font(SANS_CANDIDATES)?;
+    let mono = load_font(MONO_CANDIDATES)?;
 
-    let sans = load_font(SANS);
-    let mono = load_font(MONO);
+    let raw = std::fs::read(rom_path)?;
+    let rom_bytes = raw[smwe_rom::rom_expansion::smc_header_offset(&raw)..].to_vec();
+    let rom = smwe_rom::snes_utils::rom::Rom::new(rom_bytes)?;
+    let l2 = OverworldL2Events::parse(&rom)?;
     let text_c = Rgb([230, 230, 235]);
     let dim_c = Rgb([150, 150, 165]);
     let accent_c = Rgb([120, 180, 250]);
@@ -157,6 +150,7 @@ fn main() {
         let font = if *is_mono { &mono } else { &sans };
         draw_text(&mut img, font, text, *indent as i32, (i as u32 * line_h + 20) as i32, *size, *color);
     }
-    img.save(out).expect("save png");
+    img.save(out)?;
     println!("wrote {out}");
+    Ok(())
 }

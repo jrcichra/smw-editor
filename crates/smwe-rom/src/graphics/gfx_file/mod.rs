@@ -73,7 +73,7 @@ pub struct Tile {
 #[derive(Debug, Clone)]
 pub struct GfxFile {
     pub tile_format: TileFormat,
-    pub tiles:       Vec<Tile>,
+    pub tiles: Vec<Tile>,
 }
 
 // -------------------------------------------------------------------------------------------------

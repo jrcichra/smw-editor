@@ -226,9 +226,8 @@ fn snes_to_file(addr: u32, header_offset: usize) -> Result<usize, Map16FileError
 /// Write `data` at SNES address `addr` in raw ROM bytes.
 fn write_snes(rom_bytes: &mut [u8], addr: u32, data: &[u8], header_offset: usize) -> Result<(), Map16FileError> {
     let file = snes_to_file(addr, header_offset)?;
-    let end = file
-        .checked_add(data.len())
-        .ok_or(Map16FileError::Truncated { needed: usize::MAX, have: rom_bytes.len() })?;
+    let end =
+        file.checked_add(data.len()).ok_or(Map16FileError::Truncated { needed: usize::MAX, have: rom_bytes.len() })?;
     if end > rom_bytes.len() {
         return Err(Map16FileError::Truncated { needed: end, have: rom_bytes.len() });
     }
@@ -524,7 +523,7 @@ pub fn detect_map16_file_kind(data: &[u8]) -> Map16FileKind {
 #[derive(Debug, Clone, Copy)]
 pub struct ModernSection {
     pub offset: u32,
-    pub size:   u32,
+    pub size: u32,
 }
 
 /// A parsed modern `.map16` file: header fields plus the data blobs we use
@@ -533,20 +532,20 @@ pub struct ModernSection {
 #[derive(Debug, Clone)]
 pub struct ModernMap16 {
     pub program_version: u16,
-    pub program_id:      u16,
-    pub size_x:          u32,
-    pub size_y:          u32,
-    pub base_x:          u32,
-    pub base_y:          u32,
-    pub flags:           u32,
-    pub comment:         String,
-    pub sections:        [ModernSection; MODERN_TABLE_ENTRIES],
+    pub program_id: u16,
+    pub size_x: u32,
+    pub size_y: u32,
+    pub base_x: u32,
+    pub base_y: u32,
+    pub flags: u32,
+    pub comment: String,
+    pub sections: [ModernSection; MODERN_TABLE_ENTRIES],
     /// Section 0 bytes (8 bytes/tile).
-    pub tile_data:       Vec<u8>,
+    pub tile_data: Vec<u8>,
     /// Section 1 bytes (2 bytes/tile, FG act-as), possibly empty.
-    pub act_data:        Vec<u8>,
+    pub act_data: Vec<u8>,
     /// Section 5 bytes (tileset-group pages 0-1), possibly empty.
-    pub ts_group_data:   Vec<u8>,
+    pub ts_group_data: Vec<u8>,
 }
 
 #[derive(Debug, Error)]
@@ -693,7 +692,7 @@ pub fn modern_partial_page(m: &ModernMap16) -> Option<ModernPartialPage> {
 /// Target of a partial-export import: an FG or BG page (0x00-0x7F).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModernPartialPage {
-    pub fg:   bool,
+    pub fg: bool,
     pub page: u8,
 }
 
@@ -757,12 +756,12 @@ pub fn serialize_modern_partial(
 /// Data needed to build a full-game "export ALL" file.
 pub struct FullExportInput<'a> {
     /// FG pages 0x02-0x7F present in the ROM: (page, 0x800 raw bytes).
-    pub fg_pages:       &'a [(u8, Vec<u8>)],
+    pub fg_pages: &'a [(u8, Vec<u8>)],
     /// BG pages 0x00-0x7F present in the ROM: (page, 0x800 raw bytes).
     /// BG pages 0x00/0x01 are the vanilla `$0D9100` table halves.
-    pub bg_pages:       &'a [(u8, Vec<u8>)],
+    pub bg_pages: &'a [(u8, Vec<u8>)],
     /// Sparse FG act-as table (absent tile = identity).
-    pub acts:           &'a std::collections::HashMap<u16, u16>,
+    pub acts: &'a std::collections::HashMap<u16, u16>,
     /// FG pages 0-1 per tileset group (5 groups x 2 pages x 0x800 bytes).
     pub ts_group_pages: &'a [[u8; 0x1000]; TILESETS_COUNT],
 }
@@ -851,7 +850,7 @@ pub fn serialize_modern_full(input: &FullExportInput) -> Vec<u8> {
 /// expanded pages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PageSel {
-    pub fg:   bool,
+    pub fg: bool,
     pub page: u8,
 }
 
@@ -991,9 +990,9 @@ mod modern_format_tests {
         let mut ts: [[u8; 0x1000]; TILESETS_COUNT] = [[0u8; 0x1000]; TILESETS_COUNT];
         ts[2][0x10] = 0xAB;
         let input = FullExportInput {
-            fg_pages:       &[(0x05, raw_fg.clone()), (0x06, raw_bg.clone())],
-            bg_pages:       &[(0x00, raw_bg.clone())],
-            acts:           &acts,
+            fg_pages: &[(0x05, raw_fg.clone()), (0x06, raw_bg.clone())],
+            bg_pages: &[(0x00, raw_bg.clone())],
+            acts: &acts,
             ts_group_pages: &ts,
         };
         let file = serialize_modern_full(&input);

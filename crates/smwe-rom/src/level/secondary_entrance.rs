@@ -109,12 +109,12 @@ pub enum OwPlayerSwitch {
 /// LM v3.00 exit-to-overworld settings for one secondary entrance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct OverworldExit {
-    pub exit_kind:  OwExitKind,
-    pub player:     OwPlayerSwitch,
+    pub exit_kind: OwExitKind,
+    pub player: OwPlayerSwitch,
     /// Base overworld event used when exiting (LM v3.00 "base event").
     pub base_event: u8,
     /// Index into the Star/Pipe teleport table (`OwTeleportEntry`).
-    pub teleport:   u8,
+    pub teleport: u8,
 }
 
 /// LM v3.00 per-secondary-entrance options from the "Modify Secondary
@@ -123,23 +123,23 @@ pub struct OverworldExit {
 pub struct SecondaryExitOptions {
     /// LM v3.00 "make this a water level": the destination level plays as a
     /// water level when entered through this exit.
-    pub water_level:       bool,
+    pub water_level: bool,
     /// LM v3.00 "exit to the overworld": the exit leaves the level instead of
     /// entering another one.
     pub exit_to_overworld: Option<OverworldExit>,
     /// LM v3.00 "midway entrance redirect": use another level's midway
     /// entrance instead of this exit's own destination.
-    pub midway_redirect:   Option<u16>,
+    pub midway_redirect: Option<u16>,
     /// LM v3.00 "Face left": Mario faces the left direction when entering
     /// through this exit (also flips the "Shoot From Slanted Pipe Right"
     /// entrance action).
-    pub face_left:         bool,
+    pub face_left: bool,
     /// LM v3.00 new FG/BG init system for this entrance: FG initial position
     /// is relative to the player, and the BG position is calculated from the
     /// FG position, scroll settings, level height, and the destination
     /// level's BG height (see
     /// [`crate::level::entrance_extras::LevelEntranceExtras`]).
-    pub new_fg_bg_init:    bool,
+    pub new_fg_bg_init: bool,
 }
 
 /// One LM v3.00 Star/Pipe teleport-table entry: where on the overworld the
@@ -147,11 +147,11 @@ pub struct SecondaryExitOptions {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct OwTeleportEntry {
     /// Overworld submap (0 = Main Map .. 6 = Star World).
-    pub submap:   u8,
+    pub submap: u8,
     /// Overworld tile X (0..64).
-    pub x:        u8,
+    pub x: u8,
     /// Overworld tile Y (0..32).
-    pub y:        u8,
+    pub y: u8,
     /// Reserved for alignment; must be zero.
     pub reserved: u8,
 }
@@ -192,19 +192,19 @@ pub enum SecExitExtError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SecondaryExitExtData {
     /// Sparse per-entrance options, keyed by entrance index `0..0x2000`.
-    pub options:          BTreeMap<u16, SecondaryExitOptions>,
+    pub options: BTreeMap<u16, SecondaryExitOptions>,
     /// Vanilla-format 4-byte entries at indices `0x200..0x2000`.
     pub extended_entries: BTreeMap<u16, [u8; 4]>,
     /// Star/Pipe overworld teleport table (0x100 entries).
-    pub teleport_table:   [OwTeleportEntry; OW_TELEPORT_TABLE_LEN],
+    pub teleport_table: [OwTeleportEntry; OW_TELEPORT_TABLE_LEN],
 }
 
 impl Default for SecondaryExitExtData {
     fn default() -> Self {
         Self {
-            options:          BTreeMap::new(),
+            options: BTreeMap::new(),
             extended_entries: BTreeMap::new(),
-            teleport_table:   [OwTeleportEntry::default(); OW_TELEPORT_TABLE_LEN],
+            teleport_table: [OwTeleportEntry::default(); OW_TELEPORT_TABLE_LEN],
         }
     }
 }
@@ -284,16 +284,16 @@ fn decode_options(input: &[u8]) -> Result<(SecondaryExitOptions, usize), SecExit
     };
     Ok((
         SecondaryExitOptions {
-            water_level:       flags & FLAG_WATER != 0,
+            water_level: flags & FLAG_WATER != 0,
             exit_to_overworld: (flags & FLAG_EXIT_OW != 0).then_some(OverworldExit {
                 exit_kind,
                 player,
                 base_event: input[3],
                 teleport: input[4],
             }),
-            midway_redirect:   (flags & FLAG_MIDWAY_REDIRECT != 0).then_some(u16::from_le_bytes([input[5], input[6]])),
-            face_left:         flags & FLAG_FACE_LEFT != 0,
-            new_fg_bg_init:    flags & FLAG_NEW_FG_BG_INIT != 0,
+            midway_redirect: (flags & FLAG_MIDWAY_REDIRECT != 0).then_some(u16::from_le_bytes([input[5], input[6]])),
+            face_left: flags & FLAG_FACE_LEFT != 0,
+            new_fg_bg_init: flags & FLAG_NEW_FG_BG_INIT != 0,
         },
         7,
     ))
@@ -493,23 +493,23 @@ mod tests {
 
     fn sample_data() -> SecondaryExitExtData {
         let mut data = SecondaryExitExtData::default();
-        data.options.insert(0x001, SecondaryExitOptions {
-            water_level: true,
-            exit_to_overworld: Some(OverworldExit {
-                exit_kind:  OwExitKind::Secret,
-                player:     OwPlayerSwitch::Luigi,
-                base_event: 0x2A,
-                teleport:   0x07,
-            }),
-            midway_redirect: Some(0x105),
-            ..Default::default()
-        });
+        data.options.insert(
+            0x001,
+            SecondaryExitOptions {
+                water_level: true,
+                exit_to_overworld: Some(OverworldExit {
+                    exit_kind: OwExitKind::Secret,
+                    player: OwPlayerSwitch::Luigi,
+                    base_event: 0x2A,
+                    teleport: 0x07,
+                }),
+                midway_redirect: Some(0x105),
+                ..Default::default()
+            },
+        );
         data.options.insert(0x1FF, SecondaryExitOptions { water_level: true, ..Default::default() });
-        data.options.insert(0x002, SecondaryExitOptions {
-            face_left: true,
-            new_fg_bg_init: true,
-            ..Default::default()
-        });
+        data.options
+            .insert(0x002, SecondaryExitOptions { face_left: true, new_fg_bg_init: true, ..Default::default() });
         // Index 0x2000 (out of range) must be rejected by the encoder.
         data.extended_entries.insert(0x200, [0x10, 0x20, 0x30, 0x08]);
         data.extended_entries.insert(0x1FFF, [0x00, 0x00, 0x00, 0x00]);

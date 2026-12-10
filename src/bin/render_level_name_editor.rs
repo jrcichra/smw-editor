@@ -19,13 +19,9 @@ use ab_glyph::FontRef;
 use image::{Rgb, RgbImage};
 use smwe_rom::overworld::level_names;
 
-const MONO_CANDIDATES: &[&str] = &["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"];
-const SANS_CANDIDATES: &[&str] = &["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"];
-const SANS_BOLD_CANDIDATES: &[&str] = &["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"];
-
 struct Fonts {
-    mono:      FontRef<'static>,
-    sans:      FontRef<'static>,
+    mono: FontRef<'static>,
+    sans: FontRef<'static>,
     sans_bold: FontRef<'static>,
 }
 
@@ -37,8 +33,8 @@ fn draw_field(img: &mut RgbImage, fonts: &Fonts, x: u32, y: u32, w: u32, text: &
     draw_text(img, &fonts.mono, text, (x + 10) as i32, (y + 8) as i32, 15.0, ink);
 }
 
+use smw_editor::render_util::{draw_text, load_font, MONO_CANDIDATES, SANS_BOLD_CANDIDATES, SANS_CANDIDATES};
 use smw_editor::render_util::{fill_rect, rect_border};
-use smw_editor::render_util::{draw_text, load_font};
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let output =
@@ -50,14 +46,14 @@ fn main() -> anyhow::Result<()> {
         .unwrap_or("smw.smc");
 
     let fonts = Fonts {
-        mono:      load_font(MONO_CANDIDATES)?,
-        sans:      load_font(SANS_CANDIDATES)?,
+        mono: load_font(MONO_CANDIDATES)?,
+        sans: load_font(SANS_CANDIDATES)?,
         sans_bold: load_font(SANS_BOLD_CANDIDATES)?,
     };
 
     // Real data path, identical to the UI: strip header, decode all 93 names.
     let raw = std::fs::read(rom_path)?;
-    let rom_bytes: &[u8] = if raw.len() % 0x400 == 0x200 { &raw[0x200..] } else { &raw[..] };
+    let rom_bytes: &[u8] = &raw[smwe_rom::rom_expansion::smc_header_offset(&raw)..];
     let names = level_names::decode_all(rom_bytes, 0, false, true).ok_or_else(|| anyhow::anyhow!("decode failed"))?;
     anyhow::ensure!(names.len() == level_names::LEVEL_NAMES_COUNT);
 

@@ -50,14 +50,14 @@ use crate::level_png_export::{block_at, level_geom_of, load_level_cpu, BLOCK_MAP
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScanOptions {
     /// Sprite IDs placed per level.
-    pub sprites:  bool,
+    pub sprites: bool,
     /// Map16 tiles in each level's Layer 1 block map (emulator-backed; the
     /// slow part of the scan).
-    pub map16:    bool,
+    pub map16: bool,
     /// Per-level GFX slot file numbers (FG1-3/BG1/SP1-4, bypass applied).
-    pub gfx:      bool,
+    pub gfx: bool,
     /// Per-level music track + per-submap overworld music (LM v3.20).
-    pub music:    bool,
+    pub music: bool,
     /// Per-level custom-palette enable flag.
     pub palettes: bool,
 }
@@ -80,28 +80,28 @@ impl Default for ScanOptions {
 #[derive(Debug, Clone, Default)]
 pub struct LevelResources {
     /// Translevel (`0x000`–`0x1FF`).
-    pub level:          u16,
+    pub level: u16,
     /// `false` when the level failed to parse at all (corrupt data).
-    pub scanned:        bool,
+    pub scanned: bool,
     /// Level-header music value (0–7 vanilla), when [`ScanOptions::music`].
-    pub music:          u8,
+    pub music: u8,
     /// Sprite IDs placed in the level, when [`ScanOptions::sprites`].
-    pub sprites:        BTreeSet<u8>,
+    pub sprites: BTreeSet<u8>,
     /// Distinct Map16 tile IDs in the Layer 1 block map (tile `$0000`
     /// excluded), when [`ScanOptions::map16`].
-    pub map16:          BTreeSet<u16>,
+    pub map16: BTreeSet<u16>,
     /// `false` when the emulator-backed block-map walk failed for this level.
-    pub map16_ok:       bool,
+    pub map16_ok: bool,
     /// FG/BG tileset nibble from the header (clamped to the 26-row tables).
-    pub fg_tileset:     u8,
+    pub fg_tileset: u8,
     /// Sprite tileset nibble from the header (clamped to the 26-row tables).
-    pub sp_tileset:     u8,
+    pub sp_tileset: u8,
     /// Resolved FG1/FG2/FG3/BG1 file numbers (bypass applied), when
     /// [`ScanOptions::gfx`].
-    pub fg_files:       [u16; 4],
+    pub fg_files: [u16; 4],
     /// Resolved SP1/SP2/SP3/SP4 file numbers (bypass applied), when
     /// [`ScanOptions::gfx`].
-    pub sp_files:       [u16; 4],
+    pub sp_files: [u16; 4],
     /// Whether a custom palette is enabled for the level, when
     /// [`ScanOptions::palettes`].
     pub custom_palette: bool,
@@ -129,19 +129,19 @@ impl LevelResources {
 #[derive(Debug)]
 pub struct ResourceReport {
     /// Per-level summaries, indexed by level number (`0x000`–`0x1FF`).
-    pub per_level:       Vec<LevelResources>,
+    pub per_level: Vec<LevelResources>,
     /// Levels successfully parsed (`0x000`–`0x1FF`).
-    pub levels_scanned:  u32,
+    pub levels_scanned: u32,
     /// Levels skipped because their data failed to parse.
-    pub levels_skipped:  u32,
+    pub levels_skipped: u32,
     /// SPC track per overworld submap 0–6 (`None` when the tables couldn't
     /// be read), when [`ScanOptions::music`].
-    pub submap_music:    Option<[u8; SUBMAP_MUSIC_LEN]>,
+    pub submap_music: Option<[u8; SUBMAP_MUSIC_LEN]>,
     /// Installed ExGFX file indices (`0x80`–`0xFFF`) found in the ROM.
     pub exgfx_installed: Vec<u16>,
     /// The options this report was built with (classes that were off read
     /// as empty, never as "unused").
-    pub options:         ScanOptions,
+    pub options: ScanOptions,
 }
 
 impl ResourceReport {
@@ -230,9 +230,8 @@ fn map16_tiles_of_level(stripped: &[u8], level: u16) -> Result<BTreeSet<u16>> {
 pub fn scan_resources_with_progress(
     rom_bytes: &[u8], options: ScanOptions, progress: &mut dyn FnMut(u32) -> bool,
 ) -> Result<ResourceReport> {
-    let has_smc = rom_bytes.len() % 0x400 == 0x200;
-    let stripped: &[u8] = if has_smc { &rom_bytes[0x200..] } else { rom_bytes };
-    let header_offset = if has_smc { 0x200 } else { 0 };
+    let header_offset = smwe_rom::rom_expansion::smc_header_offset(rom_bytes);
+    let stripped: &[u8] = &rom_bytes[header_offset..];
     let rom = Rom::new(stripped.to_vec()).context("parsing ROM image")?;
 
     let obj_gfx = ObjectGfxList::parse(&rom).ok();

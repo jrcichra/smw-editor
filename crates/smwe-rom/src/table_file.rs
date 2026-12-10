@@ -83,13 +83,13 @@ impl TableDialog {
 pub struct Table {
     /// `(byte key, text)` pairs in file order (duplicate keys resolved:
     /// last wins).
-    entries:      Vec<(Vec<u8>, String)>,
+    entries: Vec<(Vec<u8>, String)>,
     /// Indices into `entries`, longest key first (stable for ties).
     decode_order: Vec<usize>,
     /// `(text, byte key)` for entries with non-empty text, longest text
     /// first in characters (stable for ties). Built once so encoding is a
     /// linear scan without re-sorting.
-    encode_list:  Vec<(String, Vec<u8>)>,
+    encode_list: Vec<(String, Vec<u8>)>,
 }
 
 impl Table {
@@ -182,7 +182,7 @@ pub struct TableFile {
     /// Table from entries before any `@Name` line (applies to every dialog).
     pub global: Option<Table>,
     /// Tables from `@LevelNames` / `@MessageBox` / `@BossSequence` sections.
-    pub named:  HashMap<TableDialog, Table>,
+    pub named: HashMap<TableDialog, Table>,
 }
 
 impl TableFile {

@@ -1,12 +1,7 @@
 use egui::Pos2;
 
 use super::{
-    build_bg_tiles,
-    tilemap_vram_addr,
-    visible_map_crop,
-    UiWorldEditor,
-    VRAM_L1_TILEMAP_BASE,
-    VRAM_L2_TILEMAP_BASE,
+    build_bg_tiles, tilemap_vram_addr, visible_map_crop, UiWorldEditor, VRAM_L1_TILEMAP_BASE, VRAM_L2_TILEMAP_BASE,
 };
 use crate::ui::editing_mode::EditingMode;
 
@@ -35,11 +30,10 @@ impl UiWorldEditor {
                 ids.push(self.source_l1_tile_at_view(x, y).unwrap_or(0));
             }
         }
-        crate::ui::clipboard::copy_payload(ctx, &crate::ui::clipboard::ClipboardPayload::OverworldTiles {
-            cols,
-            rows,
-            ids,
-        });
+        crate::ui::clipboard::copy_payload(
+            ctx,
+            &crate::ui::clipboard::ClipboardPayload::OverworldTiles { cols, rows, ids },
+        );
         self.ow_copy_origin = Some((x0, y0));
         true
     }

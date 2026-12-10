@@ -53,17 +53,17 @@ pub enum EntranceExtrasError {
 pub struct LevelEntranceExtras {
     /// LM v3.00 "Face left": Mario faces the left direction on the main
     /// entrance (also flips the "Shoot From Slanted Pipe Right" action).
-    pub face_left:              bool,
+    pub face_left: bool,
     /// LM v3.00 new FG/BG init system: FG initial position is relative to
     /// the player, and the BG position is calculated from the FG position,
     /// scroll settings, level height, and [`Self::bg_height`].
-    pub new_fg_bg_init:         bool,
+    pub new_fg_bg_init: bool,
     /// LM v3.00 sub-option: set the BG relative to the FG only (meant mainly
     /// for Layer 2 levels). Only meaningful with `new_fg_bg_init`.
     pub bg_relative_to_fg_only: bool,
     /// LM v3.00 "BG height" from the "Change Other Properties" dialog.
     /// `0` = unset (behaves like the vanilla game).
-    pub bg_height:              u8,
+    pub bg_height: u8,
 }
 
 /// Editor-owned per-level entrance extras. Sparse: only levels whose extras
@@ -120,10 +120,10 @@ fn decode_extras(input: &[u8]) -> Result<(LevelEntranceExtras, usize), EntranceE
     let flags = input[0];
     Ok((
         LevelEntranceExtras {
-            face_left:              flags & FLAG_FACE_LEFT != 0,
-            new_fg_bg_init:         flags & FLAG_NEW_FG_BG_INIT != 0,
+            face_left: flags & FLAG_FACE_LEFT != 0,
+            new_fg_bg_init: flags & FLAG_NEW_FG_BG_INIT != 0,
             bg_relative_to_fg_only: flags & FLAG_BG_RELATIVE_TO_FG_ONLY != 0,
-            bg_height:              input[1],
+            bg_height: input[1],
         },
         2,
     ))
@@ -263,18 +263,24 @@ mod tests {
 
     fn sample_data() -> LevelEntranceExtrasData {
         let mut data = LevelEntranceExtrasData::default();
-        data.set(0x105, LevelEntranceExtras {
-            face_left:              true,
-            new_fg_bg_init:         true,
-            bg_relative_to_fg_only: false,
-            bg_height:              0x40,
-        });
-        data.set(0x001, LevelEntranceExtras {
-            face_left:              false,
-            new_fg_bg_init:         false,
-            bg_relative_to_fg_only: true,
-            bg_height:              0xFF,
-        });
+        data.set(
+            0x105,
+            LevelEntranceExtras {
+                face_left: true,
+                new_fg_bg_init: true,
+                bg_relative_to_fg_only: false,
+                bg_height: 0x40,
+            },
+        );
+        data.set(
+            0x001,
+            LevelEntranceExtras {
+                face_left: false,
+                new_fg_bg_init: false,
+                bg_relative_to_fg_only: true,
+                bg_height: 0xFF,
+            },
+        );
         data
     }
 

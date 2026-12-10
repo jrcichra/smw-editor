@@ -67,12 +67,6 @@ pub fn create_patch(source: &[u8], target: &[u8]) -> Result<Vec<u8>, BpsError> {
                     || source[source_offset + length] != target[target_offset + length])
                 && length < 0x1000000
             {
-                // Skip if we'd get a better match with SourceRead
-                if source_offset + length < source.len()
-                    && source[source_offset + length] == target[target_offset + length]
-                {
-                    break;
-                }
                 length += 1;
             }
 
@@ -89,12 +83,12 @@ pub fn create_patch(source: &[u8], target: &[u8]) -> Result<Vec<u8>, BpsError> {
         }
     }
 
-    // Calculate patch checksum before writing footer
-    let patch_crc = crc32_sum(&patch);
-
-    // Write footer
+    // Write footer. The patch checksum covers every byte except its own last
+    // four, so it must be taken after the source and target checksums are
+    // already in the buffer.
     patch.write_all(&source_crc.to_le_bytes())?;
     patch.write_all(&target_crc.to_le_bytes())?;
+    let patch_crc = crc32_sum(&patch);
     patch.write_all(&patch_crc.to_le_bytes())?;
 
     Ok(patch)
@@ -130,5 +124,75 @@ mod tests {
         let patch = create_patch(data, data).expect("patch creation failed");
 
         assert!(patch.starts_with(b"BPS1"));
+    }
+
+    /// The patch checksum must cover every byte except its own trailing four.
+    /// Taking it earlier (over `patch[..len-12]`) makes every patcher reject
+    /// the file.
+    #[test]
+    fn patch_crc_covers_everything_but_its_own_footer() {
+        for (source, target) in fixtures() {
+            let patch = create_patch(&source, &target).expect("patch creation failed");
+            let stored = u32::from_le_bytes(patch[patch.len() - 4..].try_into().unwrap());
+            assert_eq!(stored, crc32_sum(&patch[..patch.len() - 4]), "bad patch CRC for {source:?}");
+        }
+    }
+
+    /// Replay the patch with the linear-algorithm semantics every BPS applier
+    /// uses: SourceRead copies from the source at the current write offset,
+    /// TargetRead copies literal bytes out of the patch.
+    fn apply_linear(patch: &[u8], source: &[u8]) -> Vec<u8> {
+        let mut pos = 4;
+        let read = |pos: &mut usize| {
+            let mut cursor = std::io::Cursor::new(&patch[*pos..]);
+            let value = decode_number(&mut cursor).expect("decode failed");
+            *pos += cursor.position() as usize;
+            value
+        };
+
+        let source_size = read(&mut pos) as usize;
+        let target_size = read(&mut pos) as usize;
+        let metadata = read(&mut pos) as usize;
+        assert_eq!(source_size, source.len());
+        pos += metadata;
+
+        let mut out = vec![0u8; target_size];
+        let mut write_offset = 0;
+        while write_offset < target_size {
+            let cmd = read(&mut pos);
+            let bytespan = (cmd >> 2) as usize + 1;
+            match cmd & 3 {
+                0 => out[write_offset..write_offset + bytespan]
+                    .copy_from_slice(&source[write_offset..write_offset + bytespan]),
+                1 => {
+                    out[write_offset..write_offset + bytespan].copy_from_slice(&patch[pos..pos + bytespan]);
+                    pos += bytespan;
+                }
+                opcode => panic!("unsupported opcode {opcode}"),
+            }
+            write_offset += bytespan;
+        }
+        out
+    }
+
+    #[test]
+    fn patches_replay_to_the_target() {
+        for (source, target) in fixtures() {
+            let patch = create_patch(&source, &target).expect("patch creation failed");
+            assert_eq!(apply_linear(&patch, &source), target, "replay mismatch for {source:?}");
+        }
+    }
+
+    /// Source/target pairs covering same-size edits, growth, shrink, an insert
+    /// in the middle, and an empty source.
+    fn fixtures() -> Vec<(Vec<u8>, Vec<u8>)> {
+        vec![
+            (b"Hello World".to_vec(), b"Hello Rust!".to_vec()),
+            ((0u8..=255).cycle().take(4096).collect(), vec![0xFFu8; 4096]),
+            (b"ABCDEF".to_vec(), b"ABCDEFXYZ".to_vec()),
+            (b"ABCDEFGH".to_vec(), b"AB".to_vec()),
+            (b"ABCDEFGHIJ".to_vec(), b"ABCDEzzFGHIJ".to_vec()),
+            (Vec::new(), b"ABC".to_vec()),
+        ]
     }
 }

@@ -122,7 +122,7 @@ impl UiLevelEditor {
                     }
                     if ui.button("Super GFX Bypass…").clicked() {
                         // Open the bypass dialog for the current level.
-                        ui.data_mut(|data| data.insert_temp(egui::Id::new("exgfx_open_bypass"), true));
+                        ui.data_mut(|data| data.insert_temp(egui::Id::unique("exgfx_open_bypass"), true));
                     }
                 });
 
@@ -191,8 +191,8 @@ impl UiLevelEditor {
             let palette = self.level_properties.palette_fg as usize;
             self.open_tile_editor_at(usize::from(idx), 0, palette);
         }
-        if ctx.data(|data| data.get_temp::<bool>(egui::Id::new("exgfx_open_bypass")).unwrap_or(false)) {
-            ctx.data_mut(|data| data.remove::<bool>(egui::Id::new("exgfx_open_bypass")));
+        if ctx.data(|data| data.get_temp::<bool>(egui::Id::unique("exgfx_open_bypass")).unwrap_or(false)) {
+            ctx.data_mut(|data| data.remove::<bool>(egui::Id::unique("exgfx_open_bypass")));
             self.show_gfx_bypass = true;
         }
     }

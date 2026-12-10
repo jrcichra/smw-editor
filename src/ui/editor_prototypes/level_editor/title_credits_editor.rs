@@ -2,23 +2,10 @@ use egui::{ColorImage, Context, DragValue, Slider};
 use smwe_rom::{
     title_credits::{self, decode_title_moves_file, encode_title_moves_file, ENEMY_NAME_COUNT, TITLE_MOVES_FILE_EXT},
     title_stripe::{
-        encode_credits_stripe,
-        encode_player_select_stripe,
-        parse_title_stripe,
-        split_credits_commands,
-        split_player_select_commands,
-        tilemap_64x64_word_offset,
-        tilemap_64x64_xy,
-        TitleStripeCommand,
-        TitleTileGrid,
-        CREDITS_L3_FIRST_ROW,
-        CREDITS_L3_LAST_ROW,
-        MENU_FIRST_ROW,
-        MENU_LAST_ROW,
-        TITLE_TILEMAP_BLANK,
-        TITLE_TILEMAP_HEIGHT,
-        TITLE_TILEMAP_VRAM_BASE,
-        TITLE_TILEMAP_WIDTH,
+        encode_credits_stripe, encode_player_select_stripe, parse_title_stripe, split_credits_commands,
+        split_player_select_commands, tilemap_64x64_word_offset, tilemap_64x64_xy, TitleStripeCommand, TitleTileGrid,
+        CREDITS_L3_FIRST_ROW, CREDITS_L3_LAST_ROW, MENU_FIRST_ROW, MENU_LAST_ROW, TITLE_TILEMAP_BLANK,
+        TITLE_TILEMAP_HEIGHT, TITLE_TILEMAP_VRAM_BASE, TITLE_TILEMAP_WIDTH,
     },
 };
 
@@ -593,7 +580,7 @@ impl UiLevelEditor {
         // SNES backdrop color (CGRAM 0) behind transparent pixels.
         let backdrop = read_color(0);
         let (w, h) = (TITLE_TILEMAP_WIDTH * 8, TITLE_TILEMAP_HEIGHT * 8);
-        let mut img = ColorImage::new([w, h], egui::Color32::from_rgb(backdrop[0], backdrop[1], backdrop[2]));
+        let mut img = ColorImage::filled([w, h], egui::Color32::from_rgb(backdrop[0], backdrop[1], backdrop[2]));
         for (ty, row) in grid.cells.iter().enumerate() {
             for (tx, &word) in row.iter().enumerate() {
                 let tile = (word & 0x3FF) as usize;
@@ -781,7 +768,7 @@ impl UiLevelEditor {
         let grid = self.credits_grid.as_ref()?;
         let tiles = self.credits_gfx2f_tiles.as_ref()?;
         let (w, h) = (TITLE_TILEMAP_WIDTH * 8, (CREDITS_L3_LAST_ROW + 1) * 8);
-        let mut img = ColorImage::new([w, h], egui::Color32::from_rgb(0, 0, 0));
+        let mut img = ColorImage::filled([w, h], egui::Color32::from_rgb(0, 0, 0));
         for y in CREDITS_L3_FIRST_ROW..=CREDITS_L3_LAST_ROW {
             for x in 0..TITLE_TILEMAP_WIDTH {
                 let word = grid.cells[y][x];

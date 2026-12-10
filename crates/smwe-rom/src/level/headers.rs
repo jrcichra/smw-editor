@@ -16,7 +16,7 @@ pub struct PrimaryHeader(pub [u8; PRIMARY_HEADER_SIZE]);
 
 #[derive(Debug, Clone)]
 pub struct SecondaryHeader {
-    pub bytes:      [u8; SECONDARY_HEADER_SIZE],
+    pub bytes: [u8; SECONDARY_HEADER_SIZE],
     /// LM 3.40+ Layer 2 scroll extension byte (SNES `$06FA00`, `SHCvvvvv`).
     /// `$FF` when LM never installed the table (vanilla ROM); see
     /// [`crate::level::scroll::Layer2ScrollExt`].

@@ -51,17 +51,17 @@ pub enum PlacementItemKind {
 #[derive(Debug, Clone)]
 pub struct PlacementIssue {
     /// Translevel (`0x000`–`0x1FF`).
-    pub level:    u16,
-    pub kind:     PlacementItemKind,
+    pub level: u16,
+    pub kind: PlacementItemKind,
     /// Absolute tile position of the item's anchor.
-    pub x:        u32,
-    pub y:        u32,
+    pub x: u32,
+    pub y: u32,
     /// Human label, e.g. `"object $2A"`, `"sprite $7B"`, `"direct Map16 object"`.
-    pub label:    String,
+    pub label: String,
     /// Level orientation and screen count at check time, so the warning
     /// dialog can print the bounds without re-deriving them per level.
     pub vertical: bool,
-    pub screens:  u32,
+    pub screens: u32,
 }
 
 /// A placed item to check: absolute tile position plus extent. Vanilla
@@ -69,11 +69,11 @@ pub struct PlacementIssue {
 /// their real `w×h` footprint.
 #[derive(Debug, Clone)]
 pub struct PlacedItem {
-    pub x:     u32,
-    pub y:     u32,
-    pub w:     u32,
-    pub h:     u32,
-    pub kind:  PlacementItemKind,
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+    pub kind: PlacementItemKind,
     pub label: String,
 }
 
@@ -280,13 +280,13 @@ mod tests {
     #[test]
     fn format_issue_text() {
         let issue = PlacementIssue {
-            level:    0x105,
-            kind:     PlacementItemKind::Sprite,
-            x:        40,
-            y:        5,
-            label:    "sprite $7B".to_string(),
+            level: 0x105,
+            kind: PlacementItemKind::Sprite,
+            x: 40,
+            y: 5,
+            label: "sprite $7B".to_string(),
             vertical: false,
-            screens:  2,
+            screens: 2,
         };
         assert_eq!(
             format_issue(&issue),

@@ -18,13 +18,17 @@
 
 use std::path::PathBuf;
 
+use crate::config_path;
+
+const STORE_FILENAME: &str = "custom_collections.json";
+
 use serde::{Deserialize, Serialize};
 
 /// One named custom extended object: the third byte of the 3-byte extended
 /// object definition (the X/Y come from placement).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CustomObjectEntry {
-    pub name:        String,
+    pub name: String,
     /// Extended object ID byte (`BBBBBBBB` in the 3-byte entry).
     pub extended_id: u8,
 }
@@ -32,7 +36,7 @@ pub struct CustomObjectEntry {
 /// A named group of custom extended objects.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CustomCollection {
-    pub name:    String,
+    pub name: String,
     pub entries: Vec<CustomObjectEntry>,
 }
 
@@ -48,28 +52,9 @@ pub struct CustomCollections {
 pub const FORBIDDEN_IDS: [u8; 2] = [0x00, 0x01];
 
 impl CustomCollections {
-    /// Platform config dir for the store, without new dependencies:
-    /// `%APPDATA%\smwe` on Windows, `~/Library/Application Support/smwe` on
-    /// macOS, `$XDG_CONFIG_HOME/smwe` (else `~/.config/smwe`) elsewhere.
+    /// Platform config dir for the store; see [`crate::config_path`].
     pub fn default_path() -> PathBuf {
-        #[cfg(target_os = "windows")]
-        {
-            let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-            return base.join("smwe").join("custom_collections.json");
-        }
-        #[cfg(target_os = "macos")]
-        {
-            let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-            return home.join("Library").join("Application Support").join("smwe").join("custom_collections.json");
-        }
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-        {
-            let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| {
-                let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-                home.join(".config")
-            });
-            return base.join("smwe").join("custom_collections.json");
-        }
+        config_path::store_path(STORE_FILENAME)
     }
 
     /// Load from the default path; a missing or corrupt file yields an empty
@@ -91,11 +76,8 @@ impl CustomCollections {
 
     /// Save to an explicit path (used by tests and the screenshot binary).
     pub fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
         let data = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
-        std::fs::write(path, data)
+        config_path::write_store(path, &data)
     }
 
     /// Add a collection; returns its index. Empty names are refused.

@@ -70,8 +70,8 @@ impl std::error::Error for PaletteFileError {}
 /// ABGR1555 colors each.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SharedPaletteTables {
-    pub bg:     [[u16; COLORS_PER_ROW]; SHARED_ROWS_PER_GROUP],
-    pub fg:     [[u16; COLORS_PER_ROW]; SHARED_ROWS_PER_GROUP],
+    pub bg: [[u16; COLORS_PER_ROW]; SHARED_ROWS_PER_GROUP],
+    pub fg: [[u16; COLORS_PER_ROW]; SHARED_ROWS_PER_GROUP],
     pub sprite: [[u16; COLORS_PER_ROW]; SHARED_ROWS_PER_GROUP],
 }
 
@@ -131,8 +131,8 @@ impl SharedPaletteTables {
 /// files carry for this editor.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LevelPalette36 {
-    pub bg:     [u16; COLORS_PER_ROW],
-    pub fg:     [u16; COLORS_PER_ROW],
+    pub bg: [u16; COLORS_PER_ROW],
+    pub fg: [u16; COLORS_PER_ROW],
     pub sprite: [u16; COLORS_PER_ROW],
 }
 

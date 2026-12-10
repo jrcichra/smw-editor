@@ -121,9 +121,9 @@ impl UiWorldEditor {
         let (tiles, reveal) = self.edit_state.read(|s| (s.layer1_tiles.clone(), s.reveal_list.clone()));
         let mut revealed = tiles;
         let events = OverworldEvents {
-            tile_offsets:  self.rom.overworld_events.tile_offsets.clone(),
+            tile_offsets: self.rom.overworld_events.tile_offsets.clone(),
             reveal_before: reveal.before.clone(),
-            reveal_after:  reveal.after.clone(),
+            reveal_after: reveal.after.clone(),
         };
         events.apply(&mut revealed, &self.active_events);
         let offset = if self.submap == 0 { 0usize } else { 0x400 };

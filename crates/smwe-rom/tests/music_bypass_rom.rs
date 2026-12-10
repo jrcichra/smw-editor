@@ -14,7 +14,7 @@ use smwe_rom::music_bypass::{timer_bcd_digits, MusicBypass, MusicBypassData, WRA
 fn write_and_parse_round_trip_on_real_rom() {
     let rom_path = std::env::var("ROM_PATH").expect("set ROM_PATH to a real SMW ROM");
     let rom_bytes = std::fs::read(&rom_path).expect("read ROM");
-    let header_offset = if rom_bytes.len() % 0x400 == 0x200 { 0x200 } else { 0 };
+    let header_offset = smwe_rom::rom_expansion::smc_header_offset(&rom_bytes);
 
     let mut scratch = rom_bytes.clone();
     let mut data = MusicBypassData::parse(&scratch).unwrap_or_default();
@@ -39,7 +39,7 @@ fn time_bypass_lands_in_emulated_wram_timer() {
     use std::sync::Arc;
     let rom_path = std::env::var("ROM_PATH").expect("set ROM_PATH to a real SMW ROM");
     let rom_bytes = std::fs::read(&rom_path).expect("read ROM");
-    let header_offset = if rom_bytes.len() % 0x400 == 0x200 { 0x200 } else { 0 };
+    let header_offset = smwe_rom::rom_expansion::smc_header_offset(&rom_bytes);
 
     let mut emu_rom = smwe_emu::rom::Rom::new(rom_bytes[header_offset..].to_vec());
     emu_rom.load_symbols(include_str!("../../../symbols/SMW_U.sym"));

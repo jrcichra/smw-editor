@@ -85,18 +85,18 @@ pub fn render_layer3_preview(grid: &[[u16; 64]; 64], vram: &[u8], cgram: &[u8], 
             }
         }
     }
-    ColorImage { size: [w, h], pixels }
+    ColorImage::new([w, h], pixels)
 }
 
 /// State for the "Change Layer 3 Settings" dialog.
 pub struct Layer3SettingsDialog {
     /// Currently selected setting (0-3); applied to the level on change.
-    pub setting:    u8,
+    pub setting: u8,
     /// GFX bypass override being edited (None = level's own GFX).
     pub bypass_gfx: Option<u8>,
     /// Cached preview texture (rebuilt when setting/bypass changes).
-    preview:        Option<TextureHandle>,
-    preview_key:    (u8, Option<u8>),
+    preview: Option<TextureHandle>,
+    preview_key: (u8, Option<u8>),
 }
 
 impl Layer3SettingsDialog {
@@ -157,7 +157,7 @@ impl Layer3SettingsDialog {
                 }
             }
             if let Some(tex) = &self.preview {
-                let size = tex.size_vec2();
+                let size = tex.resolution_vec2();
                 // Cap the display size; the texture itself stays 1:1.
                 let max_w = 512.0;
                 let scale = (max_w / size.x).min(1.0);

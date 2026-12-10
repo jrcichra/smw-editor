@@ -4,9 +4,9 @@ use crate::undo::Undo;
 
 #[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct EditableSprite {
-    pub x:          u32,
-    pub y:          u32,
-    pub sprite_id:  u8,
+    pub x: u32,
+    pub y: u32,
+    pub sprite_id: u8,
     pub extra_bits: u8,
 }
 
@@ -132,12 +132,10 @@ mod tests {
     #[test]
     fn stream_bytes_for_index_matches_serialized_stream() {
         let layer = EditableSpriteLayer {
-            sprites: vec![EditableSprite { x: 37, y: 20, sprite_id: 0x35, extra_bits: 2 }, EditableSprite {
-                x:          5,
-                y:          4,
-                sprite_id:  0x01,
-                extra_bits: 0,
-            }],
+            sprites: vec![
+                EditableSprite { x: 37, y: 20, sprite_id: 0x35, extra_bits: 2 },
+                EditableSprite { x: 5, y: 4, sprite_id: 0x01, extra_bits: 0 },
+            ],
         };
         // spr0: screen 2, x_tile 5, y_tile 20 (0x14):
         // b0 = 0x40(y_low) | 0x08(extra=2) | 0x01(y_high) = 0x49, b1 = 0x52.
@@ -150,12 +148,10 @@ mod tests {
     #[test]
     fn undo_snapshot_round_trips_vertical_sprite_coordinates() {
         let layer = EditableSpriteLayer {
-            sprites: vec![EditableSprite { x: 31, y: 511, sprite_id: 0x35, extra_bits: 3 }, EditableSprite {
-                x:          0,
-                y:          0,
-                sprite_id:  0x01,
-                extra_bits: 0,
-            }],
+            sprites: vec![
+                EditableSprite { x: 31, y: 511, sprite_id: 0x35, extra_bits: 3 },
+                EditableSprite { x: 0, y: 0, sprite_id: 0x01, extra_bits: 0 },
+            ],
         };
 
         let restored = EditableSpriteLayer::from_bytes(layer.to_bytes());

@@ -51,135 +51,145 @@ use crate::{
 };
 
 pub struct UiMainWindow {
-    gl:                          Arc<glow::Context>,
-    dock_style:                  DockStyle,
-    dock_state:                  DockState<Box<dyn DockableEditorTool>>,
+    gl: Arc<glow::Context>,
+    dock_style: DockStyle,
+    dock_state: DockState<Box<dyn DockableEditorTool>>,
     /// Path of the currently-open ROM (for Save).
-    rom_path:                    Option<PathBuf>,
+    rom_path: Option<PathBuf>,
+    /// `--rom=`: open this ROM on the first frame, then clear.
+    startup_rom: Option<PathBuf>,
+    /// `--screenshot=`: write one PNG of the app's own framebuffer, then close.
+    screenshot_target: Option<PathBuf>,
+    /// Set by the screenshot callback; the next frame closes the window.
+    screenshot_written: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Guard so the capture is requested exactly once.
+    screenshot_requested: bool,
+    /// Frames waited before asking egui for pixels, so the layout has settled.
+    frames_since_start: u32,
     /// Set when a Save error needs to be shown.
-    save_error:                  Option<String>,
+    save_error: Option<String>,
     /// In-egui file dialog for Open ROM.
-    open_dialog:                 Option<PathBuf>,
+    open_dialog: Option<PathBuf>,
     /// In-egui file dialog for Save As.
-    save_as_dialog:              Option<PathBuf>,
+    save_as_dialog: Option<PathBuf>,
     /// In-egui file dialog for BPS patch export.
-    bps_export_dialog:           Option<PathBuf>,
+    bps_export_dialog: Option<PathBuf>,
     /// In-egui file dialog for IPS patch export.
-    ips_export_dialog:           Option<PathBuf>,
+    ips_export_dialog: Option<PathBuf>,
     /// Expand-ROM dialog (File > Expand ROM...).
-    show_expand_dialog:          bool,
+    show_expand_dialog: bool,
     /// Selected expansion target size in bytes.
-    expand_target:               usize,
+    expand_target: usize,
     /// Status line shown in the Expand-ROM dialog.
-    expand_status:               Option<String>,
+    expand_status: Option<String>,
     /// In-egui file dialog for single-level PNG export (File > Export Level to PNG...).
-    png_export_dialog:           Option<PathBuf>,
+    png_export_dialog: Option<PathBuf>,
     /// Translevel chosen for the pending single-level PNG export.
-    png_export_level:            Option<u16>,
+    png_export_level: Option<u16>,
     /// Status line for the last single-level PNG export.
-    png_export_status:           Option<String>,
+    png_export_status: Option<String>,
     /// Batch level-export dialog (File > Levels > Export Multiple Levels to Image Files...).
-    show_batch_export_dialog:    bool,
+    show_batch_export_dialog: bool,
     /// In-egui directory picker for the batch export output folder.
-    batch_export_dir_dialog:     Option<PathBuf>,
+    batch_export_dir_dialog: Option<PathBuf>,
     /// Hex strings for the batch export range (inclusive), e.g. "000"–"1FF".
-    batch_from:                  String,
-    batch_to:                    String,
+    batch_from: String,
+    batch_to: String,
     /// Batch export output folder.
-    batch_out_dir:               Option<PathBuf>,
+    batch_out_dir: Option<PathBuf>,
     /// Batch export layer toggles (mirror the single-level options).
-    batch_include_l1:            bool,
-    batch_include_l2:            bool,
-    batch_include_sprites:       bool,
+    batch_include_l1: bool,
+    batch_include_l2: bool,
+    batch_include_sprites: bool,
     /// Status line shown in the batch-export dialog.
-    batch_status:                Option<String>,
+    batch_status: Option<String>,
     /// Delete-levels dialog (File > Levels > Delete Levels from ROM..., LM v3.50 parity).
-    show_delete_levels_dialog:   bool,
+    show_delete_levels_dialog: bool,
     /// Per-level checkbox state for the delete dialog (index = level number).
-    delete_levels_selected:      Vec<bool>,
+    delete_levels_selected: Vec<bool>,
     /// Per-level "modified vs ROM-as-opened" flags, refreshed when the dialog opens.
-    delete_levels_modified:      Vec<bool>,
+    delete_levels_modified: Vec<bool>,
     /// Per-level gameplay-critical flags (title/demo + overworld-placed),
     /// refreshed when the dialog opens; selecting any shows a warning.
-    delete_levels_critical:      Vec<bool>,
+    delete_levels_critical: Vec<bool>,
     /// Levels awaiting delete confirmation.
-    delete_levels_pending:       Option<Vec<u16>>,
+    delete_levels_pending: Option<Vec<u16>>,
     /// Status line shown in the delete-levels dialog.
-    delete_levels_status:        Option<String>,
+    delete_levels_status: Option<String>,
     /// Open-Level-from-Address dialog (File > Open Level from Address...,
     /// LM v1.11 parity).
-    show_level_addr_dialog:      bool,
+    show_level_addr_dialog: bool,
     /// Hex text of the PC address field in the from-address dialog.
-    level_addr_text:             String,
+    level_addr_text: String,
     /// Generic dialog error toast (title "Error").
-    dialog_error:                Option<String>,
+    dialog_error: Option<String>,
     /// Share-data dialog (File > Levels > Share Data Between Levels to Save Space...).
-    show_share_data_dialog:      bool,
+    show_share_data_dialog: bool,
     /// Status line shown in the share-data dialog.
-    share_data_status:           Option<String>,
+    share_data_status: Option<String>,
     /// Copy-overworld dialog (File > Copy Overworld to Another ROM...,
     /// LM v3.40 parity).
-    show_copy_ow_dialog:         bool,
+    show_copy_ow_dialog: bool,
     /// Destination ROM picked for the overworld copy.
-    copy_ow_dest:                Option<PathBuf>,
+    copy_ow_dest: Option<PathBuf>,
     /// Status line shown in the copy-overworld dialog.
-    copy_ow_status:              Option<String>,
+    copy_ow_status: Option<String>,
     /// In-egui file dialog for picking the copy-overworld destination ROM.
-    copy_ow_dest_dialog:         Option<PathBuf>,
+    copy_ow_dest_dialog: Option<PathBuf>,
     /// Exit-scan dialog (Tools > Scan for Undefined Exits..., LM v1.50/v1.60
     /// parity). The scan runs on a worker thread; this owns its state.
-    show_exit_scan_dialog:       bool,
-    exit_scan:                   exit_scan_dialog::ExitScanUi,
+    show_exit_scan_dialog: bool,
+    exit_scan: exit_scan_dialog::ExitScanUi,
     /// Resource-analysis dialog (Tools > Analyze Resources in Levels...,
     /// LM v3.03/v3.20 parity). The scan runs on a worker thread; this owns
     /// its state.
-    show_resource_scan_dialog:   bool,
-    resource_scan:               resource_scan_dialog::ResourceScanUi,
+    show_resource_scan_dialog: bool,
+    resource_scan: resource_scan_dialog::ResourceScanUi,
     /// Set when user tries to close the app with unsaved changes
-    show_exit_dialog:            bool,
+    show_exit_dialog: bool,
     /// Restore points + original-ROM reference copy (Restore menu, LM v1.80).
-    restore_manager:             RestoreManager,
+    restore_manager: RestoreManager,
     /// In-egui file dialog for Apply IPS Patch.
-    ips_apply_dialog:            Option<PathBuf>,
+    ips_apply_dialog: Option<PathBuf>,
     /// "Create Restore Point" dialog state.
-    show_restore_dialog:         bool,
+    show_restore_dialog: bool,
     /// Name typed into the "Create Restore Point" dialog.
-    restore_point_name:          String,
+    restore_point_name: String,
     /// Restore-point index awaiting revert confirmation.
-    pending_revert:              Option<usize>,
+    pending_revert: Option<usize>,
     /// IPS patch path + preview awaiting apply confirmation.
-    pending_ips_apply:           Option<PendingIpsApply>,
+    pending_ips_apply: Option<PendingIpsApply>,
     /// IPS export destination awaiting same-directory-warning confirmation.
-    pending_ips_export:          Option<PathBuf>,
+    pending_ips_export: Option<PathBuf>,
     /// Status line for restore/IPS actions (shown in the Restore menu area).
-    restore_status:              Option<String>,
+    restore_status: Option<String>,
     /// Lunar Magic-style custom user toolbar (LM v2.31+): second toolbar
     /// strip built from `usertoolbar.txt`, with external scripting buttons,
     /// internal `LM_…` commands, and keyboard shortcuts.
-    user_toolbar:                UserToolbarState,
+    user_toolbar: UserToolbarState,
     /// Lunar Magic v1.91 "Check Object Placement on Save" (Options menu).
     /// Persisted per-user (`$HOME/.smw-editor-options.json`); never the ROM.
-    check_placement_on_save:     bool,
+    check_placement_on_save: bool,
     /// Lunar Magic v3.40 "More ExAnimation Checks" (Options menu). When on,
     /// the shared "ExAnimated Frames" dialog warns about destinations set
     /// to disabled slots and duplicate one-shot trigger numbers.
     /// Persisted per-user (`$HOME/.smw-editor-options.json`); never the ROM.
-    more_exanimation_checks:     bool,
+    more_exanimation_checks: bool,
     /// Lunar Magic v3.40 "Use MultiChar Tiles" (Options menu). When on, the
     /// squished tiles Nintendo used in "YELLOW SWITCH PALACE" and "FOREST OF
     /// ILLUSION" decode to their character strings and "LL" auto-encodes to
     /// the squished tile. When off, they display as `\XX` hex escapes.
     /// Persisted per-user (`$HOME/.smw-editor-options.json`); never the ROM.
-    use_multichar_tiles:         bool,
+    use_multichar_tiles: bool,
     /// Lunar Magic v3.40 "compress new restore points" (Options menu >
     /// "Restore Point Options..."). When on, new restore points are
     /// zstd-compressed in memory. Persisted per-user; on by default.
-    compress_restore_points:     bool,
+    compress_restore_points: bool,
     /// Lunar Magic v3.70 "Do Incremental instead of Full Restores for
     /// External Changes" (Options menu > "Restore Point Options..."). When
     /// on, a new restore point stores only the 4 KiB blocks that changed vs
     /// the previous point's image. Persisted per-user; on by default.
-    incremental_restore_points:  bool,
+    incremental_restore_points: bool,
     /// Lunar Magic v3.70 "Allow Descriptive GFX File Names" (Options menu).
     /// When on, inserting ExGFX accepts descriptive file names of the form
     /// `ExGFX###T.bin` and pre-fills the file index from the name; when off,
@@ -190,10 +200,10 @@ pub struct UiMainWindow {
     show_restore_options_dialog: bool,
     /// A save deferred by the placement-warning dialog, awaiting the user's
     /// answer ("Save anyway" resumes it; "Cancel" drops it).
-    pending_placement_warning:   Option<PendingPlacementWarning>,
+    pending_placement_warning: Option<PendingPlacementWarning>,
     /// One-shot: set when the user answered "Save anyway", consumed by the
     /// next save so the check does not immediately re-trigger the dialog.
-    placement_save_confirmed:    bool,
+    placement_save_confirmed: bool,
 }
 
 /// A save deferred by the LM v1.91 placement-warning dialog.
@@ -209,17 +219,21 @@ enum DeferredSave {
 /// answer in the warning dialog.
 #[derive(Debug, Clone)]
 struct PendingPlacementWarning {
-    issues:   Vec<PlacementIssue>,
+    issues: Vec<PlacementIssue>,
     deferred: DeferredSave,
 }
 
 /// An IPS patch the user picked, applied in-memory to the current ROM image,
 /// waiting for the user to confirm installing it.
 struct PendingIpsApply {
-    patch_path:    PathBuf,
+    patch_path: PathBuf,
     patched_bytes: Vec<u8>,
     bytes_changed: usize,
 }
+
+/// Frame on which `--screenshot=` grabs the framebuffer. Asking earlier
+/// catches the window before the dock area has laid out its tabs.
+const SCREENSHOT_FRAME: u32 = 12;
 
 impl UiMainWindow {
     pub fn new(cc: &CreationContext) -> Self {
@@ -228,7 +242,7 @@ impl UiMainWindow {
         cc.egui_ctx.set_fonts(fonts);
         cc.egui_ctx.set_visuals(Visuals::dark());
 
-        let mut dock_style = DockStyle::from_egui(&cc.egui_ctx.style());
+        let mut dock_style = DockStyle::from_egui(&cc.egui_ctx.style_of(egui::Theme::Dark));
         dock_style.tab.tab_body.inner_margin = Margin::ZERO;
 
         Self {
@@ -236,6 +250,11 @@ impl UiMainWindow {
             dock_style,
             dock_state: DockState::new(vec![]),
             rom_path: None,
+            startup_rom: None,
+            screenshot_target: None,
+            screenshot_written: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            screenshot_requested: false,
+            frames_since_start: 0,
             save_error: None,
             open_dialog: None,
             save_as_dialog: None,
@@ -306,9 +325,84 @@ impl UiMainWindow {
     }
 }
 
+impl UiMainWindow {
+    /// Open `path` on the first frame instead of waiting for File > Open ROM.
+    pub fn set_startup_rom(&mut self, path: PathBuf) {
+        self.startup_rom = Some(path);
+    }
+
+    /// Write one PNG of the app's own framebuffer to `path`, then close.
+    ///
+    /// egui reads the painter's pixels directly, so this works where the
+    /// display server cannot be screenshotted — WSLg hands X11 grabs an
+    /// all-black framebuffer.
+    pub fn set_screenshot_target(&mut self, path: PathBuf) {
+        self.screenshot_target = Some(path);
+    }
+
+    /// `--rom=` and `--screenshot=` handling. Runs before anything else so the
+    /// captured frame already shows the ROM.
+    fn handle_startup_args(&mut self, ctx: &Context) {
+        self.frames_since_start += 1;
+
+        if let Some(path) = self.startup_rom.take() {
+            self.load_rom_from_path(ctx, path);
+        }
+
+        let Some(target) = self.screenshot_target.clone() else { return };
+        // Without user input egui stops repainting after the first frame, which
+        // would leave the app waiting forever for the capture frame.
+        ctx.request_repaint();
+        if self.screenshot_written.load(std::sync::atomic::Ordering::Relaxed) {
+            self.screenshot_target = None;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        // Ask again on each of the first few frames so the layout has settled.
+        // egui 0.38 returns the pixels through a callback rather than an event,
+        // so the write happens off the frame loop and the next frame closes.
+        if !self.screenshot_requested && self.frames_since_start == SCREENSHOT_FRAME {
+            // Request once. Asking on every frame queues several callbacks, and
+            // the last one to fire overwrites the PNG with a later, possibly
+            // half-laid-out frame.
+            self.screenshot_requested = true;
+            let written = std::sync::Arc::clone(&self.screenshot_written);
+            ctx.request_screenshot(move |image| {
+                match save_screenshot(&image, &target) {
+                    Ok(()) => log::info!("wrote screenshot to {}", target.display()),
+                    Err(e) => log::error!("failed to write screenshot to {}: {e}", target.display()),
+                }
+                written.store(true, std::sync::atomic::Ordering::Relaxed);
+            });
+        }
+    }
+}
+
+/// Write an egui [`egui::ColorImage`] out as an RGB PNG.
+fn save_screenshot(image: &egui::ColorImage, path: &Path) -> anyhow::Result<()> {
+    use image::RgbImage;
+    let mut img = RgbImage::new(image.resolution()[0] as u32, image.resolution()[1] as u32);
+    for (px, color) in img.pixels_mut().zip(image.pixels().iter()) {
+        *px = image::Rgb([color[0], color[1], color[2]]);
+    }
+    img.save(path)?;
+    Ok(())
+}
+
 impl eframe::App for UiMainWindow {
-    fn update(&mut self, ctx: &Context, _frame: &mut Frame) {
-        let rom: Option<Arc<SmwRom>> = ctx.data(|data| data.get_temp(Id::new("rom")));
+    /// eframe 0.38 split the old `update(ctx, frame)` into `logic` (state, runs
+    /// while hidden) and `ui` (drawing). This app has no background state to
+    /// update, so everything stays in `ui`; `logic` keeps its default no-op.
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut Frame) {
+        // The rest of the UI is written against a `Context`: windows and the
+        // dock still take one. `ui.ctx()` cannot be borrowed directly because
+        // the panel closures below take `ui` mutably, so clone once and hand
+        // out a reference exactly as the old `update(ctx)` parameter did.
+        let ctx_owned = ui.ctx().clone();
+        let ctx = &ctx_owned;
+        self.handle_startup_args(ctx);
+
+        let rom: Option<Arc<SmwRom>> = ctx.data(|data| data.get_temp(Id::unique("rom")));
 
         // Check if user is trying to close the app
         let is_finishing = ctx.input(|i| i.viewport().close_requested());
@@ -326,10 +420,10 @@ impl eframe::App for UiMainWindow {
         self.user_toolbar.reap_children();
 
         // Menu bar always on top.
-        self.main_menu_bar(ctx, rom.as_ref());
+        self.main_menu_bar(ui, ctx, rom.as_ref());
 
         // Second toolbar strip built from usertoolbar.txt.
-        toolbar_actions.extend(self.user_toolbar.show_strip(ctx, rom_path_str.as_deref(), has_rom));
+        toolbar_actions.extend(self.user_toolbar.show_strip(ui, rom_path_str.as_deref(), has_rom));
         for action in toolbar_actions {
             match action {
                 ToolbarAction::OpenWorldEditor => {
@@ -551,9 +645,15 @@ impl eframe::App for UiMainWindow {
             }
         }
 
-        // Welcome / splash when no ROM is open and no tabs.
+        // Welcome / splash when no ROM is open and no tabs. Otherwise the dock
+        // area is the central content and takes the space that is left.
+        //
+        // egui 0.38 hands `App::ui` one root Ui, and `CentralPanel` would
+        // consume the remaining rect, leaving `DockArea` nothing to lay out
+        // in. Showing an empty panel first (as the old `update(ctx)` code did)
+        // therefore blanks the dock.
         if rom.is_none() && self.dock_state.iter_all_tabs().count() == 0 {
-            CentralPanel::default().show(ctx, |ui| {
+            CentralPanel::default().show(ui, |ui| {
                 let mut open_requested = false;
                 let chosen = welcome::draw_welcome(ui, &mut open_requested);
                 if open_requested {
@@ -564,10 +664,10 @@ impl eframe::App for UiMainWindow {
                 }
             });
         } else {
-            CentralPanel::default().show(ctx, |_ui| {});
+            DockArea::new(&mut self.dock_state)
+                .style(self.dock_style.clone())
+                .show_inside(ui, &mut EditorToolTabViewer);
         }
-
-        DockArea::new(&mut self.dock_state).style(self.dock_style.clone()).show(ctx, &mut EditorToolTabViewer);
 
         // Check if any level editor is requesting a save
         self.check_for_save_requests(ctx);
@@ -629,12 +729,12 @@ impl UiMainWindow {
     /// Persist the Options-menu toggles to the per-user store.
     fn save_editor_options(&self) {
         EditorOptions {
-            check_placement_on_save:     self.check_placement_on_save,
-            more_exanimation_checks:     self.more_exanimation_checks,
-            restore_compress_points:     self.compress_restore_points,
-            restore_incremental_points:  self.incremental_restore_points,
+            check_placement_on_save: self.check_placement_on_save,
+            more_exanimation_checks: self.more_exanimation_checks,
+            restore_compress_points: self.compress_restore_points,
+            restore_incremental_points: self.incremental_restore_points,
             allow_descriptive_gfx_names: self.allow_descriptive_gfx_names,
-            use_multichar_tiles:         self.use_multichar_tiles,
+            use_multichar_tiles: self.use_multichar_tiles,
         }
         .save();
     }
@@ -665,7 +765,7 @@ impl UiMainWindow {
             self.save_error = Some("No ROM path — open a ROM first.".into());
             return;
         };
-        let rom: Option<Arc<SmwRom>> = ctx.data(|d| d.get_temp(Id::new("rom")));
+        let rom: Option<Arc<SmwRom>> = ctx.data(|d| d.get_temp(Id::unique("rom")));
         let Some(_) = rom else {
             self.save_error = Some("No ROM loaded.".into());
             return;
@@ -774,7 +874,8 @@ impl UiMainWindow {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "output.smc".to_string());
 
-        self.save_as_dialog = rfd::FileDialog::new().set_directory(initial_dir).set_file_name(&initial_name).save_file();
+        self.save_as_dialog =
+            rfd::FileDialog::new().set_directory(initial_dir).set_file_name(&initial_name).save_file();
     }
 
     fn export_bps_patch(&mut self) {
@@ -791,7 +892,8 @@ impl UiMainWindow {
             .map(|n| format!("{}.bps", n.to_string_lossy()))
             .unwrap_or_else(|| "output.bps".to_string());
 
-        self.bps_export_dialog = rfd::FileDialog::new().set_directory(initial_dir).set_file_name(&initial_name).save_file();
+        self.bps_export_dialog =
+            rfd::FileDialog::new().set_directory(initial_dir).set_file_name(&initial_name).save_file();
     }
 
     fn export_ips_patch(&mut self) {
@@ -808,7 +910,8 @@ impl UiMainWindow {
             .map(|n| format!("{}.ips", n.to_string_lossy()))
             .unwrap_or_else(|| "output.ips".to_string());
 
-        self.ips_export_dialog = rfd::FileDialog::new().set_directory(initial_dir).set_file_name(&initial_name).save_file();
+        self.ips_export_dialog =
+            rfd::FileDialog::new().set_directory(initial_dir).set_file_name(&initial_name).save_file();
     }
 
     fn show_save_as_dialog(&mut self, ctx: &Context) {
@@ -841,16 +944,12 @@ impl UiMainWindow {
 
     fn show_bps_export_dialog(&mut self, rom: Option<&Arc<SmwRom>>) {
         if let Some(patch_dest) = self.bps_export_dialog.take() {
-            let Some(rom) = rom else {
+            if rom.is_none() {
                 self.save_error = Some("No ROM loaded.".into());
                 return;
-            };
-            let Some(src) = self.rom_path.clone() else {
-                self.save_error = Some("No ROM path — open a ROM first.".into());
-                return;
-            };
+            }
 
-            match self.create_bps_patch(rom, &src, &patch_dest) {
+            match self.create_bps_patch(&patch_dest) {
                 Ok(_) => {
                     log::info!("Exported BPS patch to {}", patch_dest.display());
                 }
@@ -859,19 +958,22 @@ impl UiMainWindow {
         }
     }
 
-    fn create_bps_patch(
-        &self, _rom: &Arc<SmwRom>, original_rom_path: &std::path::Path, patch_dest: &std::path::Path,
-    ) -> anyhow::Result<()> {
-        // Read the original ROM to generate patch against it
-        let original_bytes = std::fs::read(original_rom_path)
-            .with_context(|| format!("Failed to read original ROM from {}", original_rom_path.display()))?;
-
-        // Create the modified ROM (with all current edits applied)
-        let mut modified_bytes = original_bytes.clone();
-        let has_smc_header = modified_bytes.len() % 0x400 == 0x200;
-        for (_, tab) in self.dock_state.iter_all_tabs() {
-            tab.save_to_rom(&mut modified_bytes, has_smc_header)?;
+    /// The image a patch is diffed against: the ROM **as opened**, not the file
+    /// now on disk. Save writes the edited image back over `rom_path`, so
+    /// diffing against the file would describe zero changes after any save.
+    /// Falls back to the file when no reference copy was kept.
+    fn patch_base_image(&self) -> anyhow::Result<Vec<u8>> {
+        if let Some(original) = self.restore_manager.original() {
+            return Ok(original.to_vec());
         }
+        let Some(src) = self.rom_path.clone() else { anyhow::bail!("No ROM path — open a ROM first.") };
+        std::fs::read(&src).with_context(|| format!("Failed to read original ROM from {}", src.display()))
+    }
+
+    fn create_bps_patch(&self, patch_dest: &std::path::Path) -> anyhow::Result<()> {
+        // Diff the ROM as opened against the current image (disk + unsaved edits)
+        let original_bytes = self.patch_base_image()?;
+        let modified_bytes = self.current_rom_image()?;
 
         // Create BPS patch
         let patch = smwe_bps::create_patch(&original_bytes, &modified_bytes)?;
@@ -950,19 +1052,10 @@ impl UiMainWindow {
         }
     }
 
-    fn create_ips_patch(
-        &self, _rom: &Arc<SmwRom>, original_rom_path: &std::path::Path, patch_dest: &std::path::Path,
-    ) -> anyhow::Result<()> {
-        // Read the original ROM to generate patch against it
-        let original_bytes = std::fs::read(original_rom_path)
-            .with_context(|| format!("Failed to read original ROM from {}", original_rom_path.display()))?;
-
-        // Create the modified ROM (with all current edits applied)
-        let mut modified_bytes = original_bytes.clone();
-        let has_smc_header = modified_bytes.len() % 0x400 == 0x200;
-        for (_, tab) in self.dock_state.iter_all_tabs() {
-            tab.save_to_rom(&mut modified_bytes, has_smc_header)?;
-        }
+    fn create_ips_patch(&self, patch_dest: &std::path::Path) -> anyhow::Result<()> {
+        // Diff the ROM as opened against the current image (disk + unsaved edits)
+        let original_bytes = self.patch_base_image()?;
+        let modified_bytes = self.current_rom_image()?;
 
         // Create IPS patch
         let patch = smwe_ips::create_patch(&original_bytes, &modified_bytes)?;
@@ -981,7 +1074,7 @@ impl UiMainWindow {
         let Some(src) = self.rom_path.clone() else { anyhow::bail!("No ROM path — open a ROM first.") };
         let mut rom_bytes =
             std::fs::read(&src).with_context(|| format!("Failed to read ROM from {}", src.display()))?;
-        let has_smc_header = rom_bytes.len() % 0x400 == 0x200;
+        let has_smc_header = smwe_rom::rom_expansion::has_smc_header(&rom_bytes);
         for (_, tab) in self.dock_state.iter_all_tabs() {
             tab.save_to_rom(&mut rom_bytes, has_smc_header)?;
         }
@@ -1004,7 +1097,8 @@ impl UiMainWindow {
         let initial_dir = self.rom_path.as_ref().and_then(|p| p.parent()).map(|d| d.to_path_buf()).unwrap_or_default();
         self.png_export_level = Some(level);
         self.png_export_status = None;
-        self.png_export_dialog = rfd::FileDialog::new().set_directory(initial_dir).set_file_name(&level_export_filename(level)).save_file();
+        self.png_export_dialog =
+            rfd::FileDialog::new().set_directory(initial_dir).set_file_name(&level_export_filename(level)).save_file();
     }
 
     fn show_png_export_dialog(&mut self) {
@@ -1118,8 +1212,8 @@ impl UiMainWindow {
             return;
         };
         let opts = LevelPngOptions {
-            include_layer1:  self.batch_include_l1,
-            include_layer2:  self.batch_include_l2,
+            include_layer1: self.batch_include_l1,
+            include_layer2: self.batch_include_l2,
             include_sprites: self.batch_include_sprites,
         };
         let rom_bytes = match self.rom_bytes_with_tab_edits() {
@@ -1164,7 +1258,7 @@ impl UiMainWindow {
         // the ROM-as-opened reference copy. Pointer relocation and in-place
         // block edits both count as modified.
         if let (Some(original), Ok(current)) = (self.restore_manager.original(), self.current_rom_image()) {
-            let header_offset = usize::from(current.len() % 0x400 == 0x200) * 0x200;
+            let header_offset = smwe_rom::rom_expansion::smc_header_offset(&current);
             for level in 0..count {
                 self.delete_levels_modified[level] = level_modified_vs(&current, original, level as u16, header_offset);
             }
@@ -1331,7 +1425,7 @@ impl UiMainWindow {
                 return;
             }
         };
-        let header_offset = usize::from(bytes.len() % 0x400 == 0x200) * 0x200;
+        let header_offset = smwe_rom::rom_expansion::smc_header_offset(&bytes);
         // A restore point first, so the deletion can always be undone.
         self.restore_manager.create_point(format!("Before deleting {} level(s)", levels.len()), bytes.clone());
         match delete_levels(&mut bytes, &levels, header_offset) {
@@ -1474,7 +1568,7 @@ impl UiMainWindow {
             let dest_image = std::fs::read(&dest_path)
                 .with_context(|| format!("Failed to read destination ROM {}", dest_path.display()))?;
             let outcome = transfer_overworld(&src_image, &dest_image)?;
-            Self::atomic_write_with_backup(&dest_path, &outcome.dest_bytes)?;
+            atomic_write_with_backup(&dest_path, &outcome.dest_bytes)?;
             Ok(format!("Copied the overworld to {}.\n{}", dest_path.display(), outcome.report.summary()))
         })();
         match result {
@@ -1493,7 +1587,7 @@ impl UiMainWindow {
     fn perform_share_data(&mut self, ctx: &Context) {
         let result = (|| -> anyhow::Result<String> {
             let mut rom_bytes = self.current_rom_image()?;
-            let has_smc_header = rom_bytes.len() % 0x400 == 0x200;
+            let has_smc_header = smwe_rom::rom_expansion::has_smc_header(&rom_bytes);
             let header_offset = usize::from(has_smc_header) * 0x200;
             // Keep the pre-share image for the restore point; only snapshotted
             // when the pass actually changes something.
@@ -1529,7 +1623,7 @@ impl UiMainWindow {
     fn current_rom_image(&self) -> anyhow::Result<Vec<u8>> {
         let Some(src) = self.rom_path.clone() else { anyhow::bail!("No ROM path — open a ROM first.") };
         let mut bytes = std::fs::read(&src).with_context(|| format!("Failed to read ROM from {}", src.display()))?;
-        let has_smc_header = bytes.len() % 0x400 == 0x200;
+        let has_smc_header = smwe_rom::rom_expansion::has_smc_header(&bytes);
         for (_, tab) in self.dock_state.iter_all_tabs() {
             tab.save_to_rom(&mut bytes, has_smc_header)?;
         }
@@ -1713,7 +1807,7 @@ impl UiMainWindow {
     /// editor on the new image.
     fn install_rom_image(&mut self, ctx: &Context, bytes: &[u8]) -> anyhow::Result<()> {
         let path = self.rom_path.clone().context("No ROM is open.")?;
-        Self::atomic_write_with_backup(&path, bytes)?;
+        atomic_write_with_backup(&path, bytes)?;
         self.reload_rom_into_context(ctx, &path)?;
         self.dock_state = DockState::new(vec![]);
         let rom: Option<Arc<SmwRom>> = ctx.data(|d| d.get_temp(Project::rom_id()));
@@ -1733,7 +1827,8 @@ impl UiMainWindow {
             .and_then(|p| p.parent())
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| PathBuf::from("."));
-        self.ips_apply_dialog = rfd::FileDialog::new().set_directory(initial_dir).add_filter("IPS patches", &["ips"]).pick_file();
+        self.ips_apply_dialog =
+            rfd::FileDialog::new().set_directory(initial_dir).add_filter("IPS patches", &["ips"]).pick_file();
     }
 
     /// File-dialog pump for Apply IPS; on pick, apply the patch in-memory and
@@ -1847,15 +1942,11 @@ impl UiMainWindow {
 
     /// Shared IPS-create path for File > Export IPS and Restore > Create IPS.
     fn run_ips_export(&mut self, rom: Option<&Arc<SmwRom>>, patch_dest: &Path) {
-        let Some(rom) = rom else {
+        if rom.is_none() {
             self.save_error = Some("No ROM loaded.".into());
             return;
-        };
-        let Some(src) = self.rom_path.clone() else {
-            self.save_error = Some("No ROM path — open a ROM first.".into());
-            return;
-        };
-        match self.create_ips_patch(rom, &src, patch_dest) {
+        }
+        match self.create_ips_patch(patch_dest) {
             Ok(_) => {
                 log::info!("Exported IPS patch to {}", patch_dest.display());
                 self.restore_status = Some(format!("IPS patch written to {}", patch_dest.display()));
@@ -1864,7 +1955,7 @@ impl UiMainWindow {
         }
     }
 
-    fn main_menu_bar(&mut self, ctx: &Context, rom: Option<&Arc<SmwRom>>) {
+    fn main_menu_bar(&mut self, ui: &mut egui::Ui, ctx: &Context, rom: Option<&Arc<SmwRom>>) {
         let has_rom = rom.is_some();
         // Ctrl+S shortcut.
         if ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(Modifiers::CTRL, Key::S))) {
@@ -1872,23 +1963,25 @@ impl UiMainWindow {
             self.save_rom(&ctx2);
         }
 
-        TopBottomPanel::top("main_top_bar").show(ctx, |ui| {
-            menu::bar(ui, |ui| {
-                // ── File ──
+        Panel::top("main_top_bar").show(ui, |ui| {
+            // ── File ──
+            // menu::bar used to lay the buttons out as a row; the panel body is
+            // vertical by default in egui 0.38, so restore that explicitly.
+            ui.horizontal(|ui| {
                 ui.menu_button("File", |ui| {
                     if ui.button("Open ROM...").clicked() {
                         self.open_dialog = rfd::FileDialog::new().pick_file();
-                        ui.close_menu();
+                        ui.close();
                     }
                     ui.add_enabled_ui(has_rom, |ui| {
                         if ui.button("Save ROM        Ctrl+S").clicked() {
                             let ctx2 = ctx.clone();
                             self.save_rom(&ctx2);
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Save ROM As...").clicked() {
                             self.save_rom_as();
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         // Lunar Magic v1.11 parity: open a Layer-1 object
@@ -1896,7 +1989,7 @@ impl UiMainWindow {
                         if ui.button("Open Level from Address...").clicked() {
                             self.show_level_addr_dialog = true;
                             self.level_addr_text.clear();
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         if ui.button("Expand ROM...").clicked() {
@@ -1907,7 +2000,7 @@ impl UiMainWindow {
                             }
                             self.expand_status = None;
                             self.show_expand_dialog = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                         // Lunar Magic v3.40 parity: copy the overworld into
                         // another ROM (a shortcut to the `-TransferOverworld`
@@ -1920,21 +2013,21 @@ impl UiMainWindow {
                                 .map(|p| p.to_path_buf())
                                 .unwrap_or_else(|| PathBuf::from("."));
                             self.copy_ow_dest_dialog = rfd::FileDialog::new().set_directory(initial_dir).pick_file();
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         if ui.button("Export BPS Patch...").clicked() {
                             self.export_bps_patch();
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Export IPS Patch...").clicked() {
                             self.export_ips_patch();
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         if ui.button("Export Level to PNG...").clicked() {
                             self.export_level_png();
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.menu_button("Levels", |ui| {
                             if ui.button("Export Multiple Levels to Image Files...").clicked() {
@@ -1945,17 +2038,17 @@ impl UiMainWindow {
                                 self.batch_include_sprites = true;
                                 self.batch_status = None;
                                 self.show_batch_export_dialog = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                             ui.separator();
                             if ui.button("Delete Levels from ROM...").clicked() {
                                 self.open_delete_levels_dialog(ctx);
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Share Data Between Levels to Save Space...").clicked() {
                                 self.share_data_status = None;
                                 self.show_share_data_dialog = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                         });
                     });
@@ -1971,7 +2064,7 @@ impl UiMainWindow {
                         if ui.button("Create Restore Point...").clicked() {
                             self.restore_point_name = self.restore_manager.suggested_name();
                             self.show_restore_dialog = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                         let point_count = self.restore_manager.points().len();
                         ui.add_enabled_ui(point_count > 0, |ui| {
@@ -1995,7 +2088,7 @@ impl UiMainWindow {
                                         .clicked()
                                     {
                                         self.pending_revert = Some(i);
-                                        ui.close_menu();
+                                        ui.close();
                                     }
                                 }
                             });
@@ -2003,11 +2096,11 @@ impl UiMainWindow {
                         ui.separator();
                         if ui.button("Create IPS Patch...").clicked() {
                             self.export_ips_patch();
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Apply IPS Patch...").clicked() {
                             self.pick_ips_to_apply();
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         ui.checkbox(
@@ -2034,21 +2127,21 @@ impl UiMainWindow {
                                 Ok(editor) => self.open_tool(editor),
                                 Err(e) => self.save_error = Some(format!("Failed to open level editor: {e}")),
                             }
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("World Map Editor").clicked() {
                             let Some(path) = self.rom_path.clone() else {
                                 self.save_error =
                                     Some("No ROM path available for emulator-backed overworld view.".into());
-                                ui.close_menu();
+                                ui.close();
                                 return;
                             };
                             self.open_tool(UiWorldEditor::new(Arc::clone(&self.gl), Arc::clone(rom.unwrap()), path));
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Sprite Tile Editor").clicked() {
                             self.open_tool(UiSpriteMapEditor::new(Arc::clone(&self.gl), Arc::clone(rom.unwrap())));
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
                 });
@@ -2057,15 +2150,15 @@ impl UiMainWindow {
                 ui.menu_button("Tools", |ui| {
                     if ui.button("Address Converter").clicked() {
                         self.open_tool(UiAddressConverter::default());
-                        ui.close_menu();
+                        ui.close();
                     }
                     if ui.button("Scan for Undefined Exits...").clicked() {
                         self.open_exit_scan();
-                        ui.close_menu();
+                        ui.close();
                     }
                     if ui.button("Analyze Resources in Levels...").clicked() {
                         self.open_resource_scan();
-                        ui.close_menu();
+                        ui.close();
                     }
                 });
 
@@ -2129,7 +2222,7 @@ impl UiMainWindow {
                         .clicked()
                     {
                         self.show_restore_options_dialog = true;
-                        ui.close_menu();
+                        ui.close();
                     }
                 });
 
@@ -2145,42 +2238,15 @@ impl UiMainWindow {
         });
     }
 
-    /// Write `bytes` to `dest_path` atomically: keep a `.bak` backup of the
-    /// previous contents (if any), write via a temp file + rename so a
-    /// crash/full-disk mid-write can't corrupt the user's only copy.
-    fn atomic_write_with_backup(dest_path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-        if dest_path.exists() {
-            let bak_path = dest_path
-                .with_extension(format!("{}.bak", dest_path.extension().and_then(|e| e.to_str()).unwrap_or("smc")));
-            std::fs::copy(dest_path, &bak_path)
-                .with_context(|| format!("Failed to back up {} to {}", dest_path.display(), bak_path.display()))?;
-        }
-
-        let dest_dir = dest_path.parent().unwrap_or_else(|| std::path::Path::new("."));
-        let tmp_path =
-            dest_dir.join(format!(".{}.tmp", dest_path.file_name().and_then(|n| n.to_str()).unwrap_or("rom_save")));
-        {
-            let mut tmp_file = std::fs::File::create(&tmp_path)
-                .with_context(|| format!("Failed to create temp file {}", tmp_path.display()))?;
-            use std::io::Write;
-            tmp_file.write_all(bytes).with_context(|| format!("Failed to write temp file {}", tmp_path.display()))?;
-            tmp_file.sync_all().with_context(|| format!("Failed to flush temp file {}", tmp_path.display()))?;
-        }
-        std::fs::rename(&tmp_path, dest_path).with_context(|| {
-            format!("Failed to move temp file {} into place at {}", tmp_path.display(), dest_path.display())
-        })?;
-        Ok(())
-    }
-
     fn write_rom_to_path(&self, source_path: &std::path::Path, dest_path: &std::path::Path) -> anyhow::Result<()> {
         let mut rom_bytes =
             std::fs::read(source_path).with_context(|| format!("Failed to read ROM from {}", source_path.display()))?;
-        let has_smc_header = rom_bytes.len() % 0x400 == 0x200;
+        let has_smc_header = smwe_rom::rom_expansion::has_smc_header(&rom_bytes);
         for (_, tab) in self.dock_state.iter_all_tabs() {
             tab.save_to_rom(&mut rom_bytes, has_smc_header)?;
         }
 
-        Self::atomic_write_with_backup(dest_path, &rom_bytes)
+        atomic_write_with_backup(dest_path, &rom_bytes)
     }
 
     /// File > Expand ROM... action: merge unsaved tab edits (like Save does),
@@ -2195,7 +2261,7 @@ impl UiMainWindow {
         let result = (|| -> anyhow::Result<usize> {
             let mut rom_bytes =
                 std::fs::read(&path).with_context(|| format!("Failed to read ROM from {}", path.display()))?;
-            let has_smc_header = rom_bytes.len() % 0x400 == 0x200;
+            let has_smc_header = smwe_rom::rom_expansion::has_smc_header(&rom_bytes);
             for (_, tab) in self.dock_state.iter_all_tabs() {
                 tab.save_to_rom(&mut rom_bytes, has_smc_header)?;
             }
@@ -2206,7 +2272,7 @@ impl UiMainWindow {
                 out.extend_from_slice(h);
             }
             out.extend_from_slice(expanded.bytes());
-            Self::atomic_write_with_backup(&path, &out)?;
+            atomic_write_with_backup(&path, &out)?;
             self.reload_rom_into_context(ctx, &path)?;
             Ok(target)
         })();
@@ -2295,5 +2361,86 @@ impl UiMainWindow {
                 }
             }
         }
+    }
+}
+
+/// Write `bytes` to `dest_path` atomically: keep a `.bak` backup of the
+/// previous contents (if any), write via a temp file + rename so a
+/// crash/full-disk mid-write can't corrupt the user's only copy.
+///
+/// Shared by every ROM write path (save, save-as, IPS apply, ROM expansion,
+/// MWL import, Map16 writes) so they all keep the same sync_all discipline.
+pub(crate) fn atomic_write_with_backup(dest_path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    if dest_path.exists() {
+        let bak_path = dest_path
+            .with_extension(format!("{}.bak", dest_path.extension().and_then(|e| e.to_str()).unwrap_or("smc")));
+        std::fs::copy(dest_path, &bak_path)
+            .with_context(|| format!("Failed to back up {} to {}", dest_path.display(), bak_path.display()))?;
+    }
+
+    let dest_dir = dest_path.parent().unwrap_or_else(|| std::path::Path::new("."));
+    let tmp_path =
+        dest_dir.join(format!(".{}.tmp", dest_path.file_name().and_then(|n| n.to_str()).unwrap_or("rom_save")));
+    {
+        let mut tmp_file = std::fs::File::create(&tmp_path)
+            .with_context(|| format!("Failed to create temp file {}", tmp_path.display()))?;
+        use std::io::Write;
+        tmp_file.write_all(bytes).with_context(|| format!("Failed to write temp file {}", tmp_path.display()))?;
+        tmp_file.sync_all().with_context(|| format!("Failed to flush temp file {}", tmp_path.display()))?;
+    }
+    std::fs::rename(&tmp_path, dest_path).with_context(|| {
+        format!("Failed to move temp file {} into place at {}", tmp_path.display(), dest_path.display())
+    })?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::atomic_write_with_backup;
+
+    /// Every ROM write goes through this, so it is what stands between a
+    /// half-written temp file and the user's only copy of a hack.
+    #[test]
+    fn atomic_write_replaces_the_file_and_keeps_a_backup() {
+        let dir = std::env::temp_dir().join(format!("smwe-atomic-write-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        let rom = dir.join("hack.smc");
+
+        // First write: nothing to back up.
+        atomic_write_with_backup(&rom, b"first").unwrap();
+        assert_eq!(std::fs::read(&rom).unwrap(), b"first");
+        assert!(!dir.join("hack.smc.bak").exists(), "no backup when there was nothing to replace");
+
+        // Second write: the previous contents must survive as .bak.
+        atomic_write_with_backup(&rom, b"second-and-longer").unwrap();
+        assert_eq!(std::fs::read(&rom).unwrap(), b"second-and-longer");
+        assert_eq!(std::fs::read(dir.join("hack.smc.bak")).unwrap(), b"first");
+
+        // No temp file may be left behind next to the ROM.
+        let leftovers = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".tmp"))
+            .count();
+        assert_eq!(leftovers, 0, "a temp file was left behind");
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A failed write must not destroy the existing ROM.
+    #[test]
+    fn a_failed_write_leaves_the_rom_alone() {
+        let dir = std::env::temp_dir().join(format!("smwe-atomic-write-fail-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        // A directory in place of the ROM file makes the rename fail.
+        let rom = dir.join("blocked.smc");
+        std::fs::create_dir(&rom).unwrap();
+
+        assert!(atomic_write_with_backup(&rom, b"data").is_err(), "writing over a directory must fail");
+        assert!(rom.is_dir(), "the original path must be untouched");
+
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

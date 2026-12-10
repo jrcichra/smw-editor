@@ -48,8 +48,8 @@ pub enum CustomPaletteError {
 /// One level's private BG/FG/sprite palettes (12 colors each, SNES ABGR1555).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CustomPalette {
-    pub bg:     [u16; 12],
-    pub fg:     [u16; 12],
+    pub bg: [u16; 12],
+    pub fg: [u16; 12],
     pub sprite: [u16; 12],
 }
 

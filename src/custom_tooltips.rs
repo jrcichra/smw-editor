@@ -17,6 +17,8 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
+use crate::config_path;
+
 /// Which object kind a custom tooltip belongs to. Standard and extended
 /// objects share the same `0x00`–`0xFF` ID space, so the kind is part of the
 /// key.
@@ -50,7 +52,7 @@ impl CustomTooltips {
     /// Load the per-user store; missing or unreadable files (and malformed
     /// JSON) yield an empty store — the UI never fails on this.
     pub fn load() -> Self {
-        Self::load_from(&Self::store_path())
+        Self::load_from(&config_path::read_path(STORE_FILENAME))
     }
 
     /// Persist the store to the per-user file. Failures are logged, not
@@ -63,8 +65,7 @@ impl CustomTooltips {
 
     /// Path of the per-user store.
     pub fn store_path() -> PathBuf {
-        let home = std::env::var("HOME").unwrap_or_default();
-        PathBuf::from(home).join(STORE_FILENAME)
+        config_path::store_path(STORE_FILENAME)
     }
 
     /// Look up the custom tooltip for an object, if the user set one.
@@ -154,7 +155,7 @@ impl CustomTooltips {
         };
         let file = StoreFile { standard: hex(&self.standard), extended: hex(&self.extended) };
         let json = serde_json::to_string_pretty(&file).map_err(std::io::Error::other)?;
-        std::fs::write(path, json)
+        crate::config_path::write_store(path, &json)
     }
 }
 

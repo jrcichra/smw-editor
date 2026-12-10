@@ -30,3 +30,7 @@ debug
 
 # Claude Code local state (worktrees, settings, etc.)
 .claude/
+
+# Local secrets/config — never commit
+.env
+.env.*

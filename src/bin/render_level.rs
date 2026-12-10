@@ -27,8 +27,8 @@ fn main() {
     // the File-menu export can never drift apart.
     let layer = args.iter().find_map(|a| a.strip_prefix("--layer="));
     let opts = LevelPngOptions {
-        include_layer1:  layer.map_or(true, |l| l != "2"),
-        include_layer2:  layer.map_or(true, |l| l != "1"),
+        include_layer1: layer.map_or(true, |l| l != "2"),
+        include_layer2: layer.map_or(true, |l| l != "1"),
         include_sprites: !args.iter().any(|a| a == "--no-sprites"),
     };
     let png = level_png_bytes(&raw, level, &opts).expect("render level to PNG");

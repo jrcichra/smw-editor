@@ -223,9 +223,9 @@ pub struct VanillaOwSprite {
     /// Dispatch ID `0x00..=0x0A` (jump table at `CODE_04F853`).
     pub number: u8,
     /// X position in pixels (little-endian in ROM; signed for display).
-    pub x:      u16,
+    pub x: u16,
     /// Y position in pixels (little-endian in ROM; signed for display).
-    pub y:      u16,
+    pub y: u16,
 }
 
 impl VanillaOwSprite {
@@ -245,7 +245,7 @@ impl VanillaOwSprite {
 /// The vanilla overworld sprite table plus per-number visibility bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VanillaOwSprites {
-    pub sprites:    [VanillaOwSprite; VANILLA_SPRITE_COUNT],
+    pub sprites: [VanillaOwSprite; VANILLA_SPRITE_COUNT],
     /// Visibility bytes indexed by sprite number `0..=10`. Bit set =
     /// inactive on that submap (see [`SUBMAP_VISIBILITY_BITS`]). Entry 0 is
     /// the sprite engine's `RTS` opcode and is never written back.
@@ -268,8 +268,8 @@ impl VanillaOwSprites {
             let off = table_pc + i * VANILLA_SPRITE_RECORD_LEN;
             *slot = VanillaOwSprite {
                 number: rom_bytes[off],
-                x:      u16::from_le_bytes([rom_bytes[off + 1], rom_bytes[off + 2]]),
-                y:      u16::from_le_bytes([rom_bytes[off + 3], rom_bytes[off + 4]]),
+                x: u16::from_le_bytes([rom_bytes[off + 1], rom_bytes[off + 2]]),
+                y: u16::from_le_bytes([rom_bytes[off + 3], rom_bytes[off + 4]]),
             };
         }
         let mut visibility = [0u8; VISIBILITY_COUNT];
@@ -338,13 +338,13 @@ pub struct CustomOwSprite {
     /// Sprite number `0x00..=0x7F`.
     pub number: u8,
     /// X in 8px units (6-bit).
-    pub x:      u8,
+    pub x: u8,
     /// Y in 8px units (6-bit).
-    pub y:      u8,
+    pub y: u8,
     /// Height (5-bit).
     pub height: u8,
     /// Extra bytes (default 1; see [`extra_byte_counts`]).
-    pub extra:  Vec<u8>,
+    pub extra: Vec<u8>,
 }
 
 impl CustomOwSprite {
@@ -364,10 +364,10 @@ impl CustomOwSprite {
         let b2 = bytes[2];
         Some(Self {
             number: b0 & 0x7F,
-            x:      ((b0 >> 7) << 5) | (b1 & 0x1F),
-            y:      ((b1 >> 5) << 3) | (b2 & 0x07),
+            x: ((b0 >> 7) << 5) | (b1 & 0x1F),
+            y: ((b1 >> 5) << 3) | (b2 & 0x07),
             height: (b2 >> 3) & 0x1F,
-            extra:  bytes[3..3 + extra_len].to_vec(),
+            extra: bytes[3..3 + extra_len].to_vec(),
         })
     }
 
@@ -1064,13 +1064,7 @@ mod tests {
         let counts = extra_byte_counts(&rom, 0);
         assert_eq!(counts[5], 3);
         let mut table = CustomSpriteTable::default();
-        table.submaps[2].push(CustomOwSprite {
-            number: 5,
-            x:      1,
-            y:      2,
-            height: 1,
-            extra:  vec![0xAA, 0xBB, 0xCC],
-        });
+        table.submaps[2].push(CustomOwSprite { number: 5, x: 1, y: 2, height: 1, extra: vec![0xAA, 0xBB, 0xCC] });
         write_custom_table(&table, &mut rom, 0).unwrap();
         let parsed = parse_custom_table(&rom, 0).unwrap().expect("table should exist");
         assert_eq!(parsed.submaps[2][0].extra, vec![0xAA, 0xBB, 0xCC]);

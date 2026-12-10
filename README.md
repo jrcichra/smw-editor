@@ -108,10 +108,29 @@ To open a ROM directly from the command line:
 
 ```bash
 ROM_PATH=/path/to/smw.smc cargo run --release
+cargo run --release -- --rom=/path/to/smw.smc
 ```
 
-(If `ROM_PATH` is not set, the editor also tries `./smw.smc` in the working
-directory.)
+If neither is given, the editor tries `./smw.smc` in the working directory.
+
+### Checking the UI without a display server
+
+On some setups — WSLg in particular — the display server cannot be screenshotted
+by ordinary tools, so there is no way to see what the window draws. The app can
+capture its own framebuffer instead, which works anywhere egui renders:
+
+```bash
+cargo run -- --screenshot=/tmp/smw-editor.png --rom=/path/to/smw.smc
+```
+
+It waits for the layout to settle, writes one PNG and exits. Leave out `--rom`
+to capture the welcome screen.
+
+`--nogui` prints a level's header details and exits, for scripting:
+
+```bash
+cargo run -- --nogui --rom=/path/to/smw.smc --level=105
+```
 
 > [!IMPORTANT]
 > A real SMW ROM is required to use the editor, and it is **never** committed

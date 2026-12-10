@@ -93,9 +93,9 @@ pub enum SpawnRange {
     #[default]
     Normal = 0,
     /// ~32 px margin.
-    Wide   = 1,
+    Wide = 1,
     /// ~48 px margin.
-    Wider  = 2,
+    Wider = 2,
     /// ~64 px margin.
     Widest = 3,
 }
@@ -129,7 +129,7 @@ impl SpawnRange {
 /// LM v3.00 per-level sprite-header options for one level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SpriteHeaderExt {
-    pub spawn_range:    SpawnRange,
+    pub spawn_range: SpawnRange,
     pub smart_spawning: bool,
 }
 

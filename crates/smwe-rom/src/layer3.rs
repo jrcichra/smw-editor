@@ -153,17 +153,17 @@ impl Layer3Behavior {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Layer3Info {
     /// Object tileset (0-15) the level uses.
-    pub tileset:     u8,
+    pub tileset: u8,
     /// Secondary-header Layer 3 setting (1-3; 0 means disabled).
-    pub setting:     u8,
+    pub setting: u8,
     /// Which stripe image the game uploads.
-    pub kind:        Layer3TilemapKind,
+    pub kind: Layer3TilemapKind,
     /// How the game scrolls/palettes it.
-    pub behavior:    Layer3Behavior,
+    pub behavior: Layer3Behavior,
     /// SNES address of the stripe image (`Layer3Ptr` entry).
     pub stripe_snes: u32,
     /// Raw `Layer3TilemapSettings` byte.
-    pub tide_byte:   u8,
+    pub tide_byte: u8,
 }
 
 fn lorom_pc(snes: u32) -> Option<usize> {
@@ -224,16 +224,16 @@ pub fn describe_layer3_setting(rom: &[u8], tileset: u8, setting: u8) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StripeCommand {
     /// Destination VRAM word address (tilemap space).
-    pub dest:     u16,
+    pub dest: u16,
     /// Flag bit 7: transfer runs vertically instead of horizontally.
     pub vertical: bool,
     /// Flag bit 6: RLE — `words` holds the single repeated tile word.
-    pub rle:      bool,
+    pub rle: bool,
     /// Tile words in transfer order (length 1 for RLE).
-    pub words:    Vec<u16>,
+    pub words: Vec<u16>,
     /// Number of tiles this command paints (`words.len()`, or the RLE repeat
     /// count when `rle`).
-    pub tiles:    usize,
+    pub tiles: usize,
 }
 
 /// Errors decoding a stripe image.

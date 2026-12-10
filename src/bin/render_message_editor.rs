@@ -19,18 +19,14 @@ use ab_glyph::FontRef;
 use image::{imageops, Rgb, RgbImage};
 use smwe_rom::font_map::{decode_editable_text, encode_message_checked, FontMap};
 
-const MONO_CANDIDATES: &[&str] = &["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"];
-const SANS_CANDIDATES: &[&str] = &["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"];
-const SANS_BOLD_CANDIDATES: &[&str] = &["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"];
-
 struct Fonts {
-    mono:      FontRef<'static>,
-    sans:      FontRef<'static>,
+    mono: FontRef<'static>,
+    sans: FontRef<'static>,
     sans_bold: FontRef<'static>,
 }
 
+use smw_editor::render_util::{draw_text, load_font, MONO_CANDIDATES, SANS_BOLD_CANDIDATES, SANS_CANDIDATES};
 use smw_editor::render_util::{fill_rect, rect_border};
-use smw_editor::render_util::{draw_text, load_font};
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = env_args();
     let output = args.iter().find_map(|a| a.strip_prefix("--out=")).unwrap_or("docs/screenshots/message-edit.png");
@@ -41,8 +37,8 @@ fn main() -> anyhow::Result<()> {
         .unwrap_or("smw.smc");
 
     let fonts = Fonts {
-        mono:      load_font(MONO_CANDIDATES)?,
-        sans:      load_font(SANS_CANDIDATES)?,
+        mono: load_font(MONO_CANDIDATES)?,
+        sans: load_font(SANS_CANDIDATES)?,
         sans_bold: load_font(SANS_BOLD_CANDIDATES)?,
     };
 

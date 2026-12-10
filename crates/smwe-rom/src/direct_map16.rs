@@ -66,7 +66,7 @@ pub struct DirectMap16Condition {
     /// WRAM address (bank $7E), e.g. `0x14AF` for the on/off switch state byte.
     pub ram_addr: u16,
     /// Bit to test: 0..=7. The value 8 means "render when the byte is nonzero".
-    pub bit:      u8,
+    pub bit: u8,
 }
 
 impl DirectMap16Condition {
@@ -85,16 +85,16 @@ impl DirectMap16Condition {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct DirectMap16Object {
     /// Absolute level tile coords of the object's top-left corner.
-    pub x:         u32,
-    pub y:         u32,
+    pub x: u32,
+    pub y: u32,
     /// Current object size in tiles (pattern repeats to fill).
-    pub w:         u32,
-    pub h:         u32,
+    pub w: u32,
+    pub h: u32,
     /// Stored pattern dimensions in tiles.
-    pub pw:        u32,
-    pub ph:        u32,
+    pub pw: u32,
+    pub ph: u32,
     /// Row-major Map16 block IDs (`pw * ph` entries, 0x000..=0x1FF on vanilla).
-    pub tiles:     Vec<u16>,
+    pub tiles: Vec<u16>,
     /// Optional conditional render flag.
     pub condition: Option<DirectMap16Condition>,
 }
@@ -388,13 +388,13 @@ mod tests {
 
     fn sample_object() -> DirectMap16Object {
         DirectMap16Object {
-            x:         10,
-            y:         20,
-            w:         4,
-            h:         3,
-            pw:        2,
-            ph:        2,
-            tiles:     vec![0x25, 0x26, 0x2B, 0x2C],
+            x: 10,
+            y: 20,
+            w: 4,
+            h: 3,
+            pw: 2,
+            ph: 2,
+            tiles: vec![0x25, 0x26, 0x2B, 0x2C],
             condition: Some(DirectMap16Condition { ram_addr: 0x14AF, bit: 0 }),
         }
     }
@@ -403,16 +403,10 @@ mod tests {
     fn encode_decode_round_trip() {
         let mut data = DirectMap16Data::default();
         data.levels.insert(0x105, vec![sample_object()]);
-        data.levels.insert(0x0, vec![DirectMap16Object {
-            x:         0,
-            y:         0,
-            w:         1,
-            h:         1,
-            pw:        1,
-            ph:        1,
-            tiles:     vec![0x130],
-            condition: None,
-        }]);
+        data.levels.insert(
+            0x0,
+            vec![DirectMap16Object { x: 0, y: 0, w: 1, h: 1, pw: 1, ph: 1, tiles: vec![0x130], condition: None }],
+        );
         let decoded = DirectMap16Data::decode(&data.encode()).unwrap();
         assert_eq!(decoded.levels.len(), 2);
         assert_eq!(decoded.objects_for(0x105), &[sample_object()]);

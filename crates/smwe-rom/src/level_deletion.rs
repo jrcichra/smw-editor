@@ -64,23 +64,23 @@ pub const GAMEPLAY_CRITICAL_LEVELS: &[u16] = &[0x0C5, 0x0C7, 0x0C8];
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LevelPointers {
     /// Layer-1 object-data pointer (block starts with the 5-byte primary header).
-    pub l1:      u32,
+    pub l1: u32,
     /// Sprite-data pointer (bank `$07`; block starts with the 1-byte sprite header).
     pub sprites: u32,
     /// Layer-2 pointer (bank `$FF` = background tilemap, else object data
     /// with a 5-byte header).
-    pub l2:      u32,
+    pub l2: u32,
 }
 
 /// What [`delete_levels`] did.
 #[derive(Debug, Clone)]
 pub struct DeleteReport {
     /// Levels that were repointed at the test level (sorted, deduplicated).
-    pub deleted:         Vec<u16>,
+    pub deleted: Vec<u16>,
     /// Bytes erased (`0xFF`-filled) and thus reclaimed as free space.
     pub bytes_reclaimed: usize,
     /// Displaced data blocks erased.
-    pub blocks_erased:   usize,
+    pub blocks_erased: usize,
 }
 
 #[derive(Debug, thiserror::Error)]

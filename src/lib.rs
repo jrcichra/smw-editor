@@ -1,3 +1,4 @@
+pub mod config_path;
 pub mod custom_collections;
 pub mod custom_tooltips;
 pub mod edit_manual;

@@ -83,10 +83,10 @@ pub struct BgTileOffset {
     /// New Map16 bank (0 or 1).
     pub new_page: u8,
     /// `(cell index, new tile value)` edits to apply.
-    pub edits:    Vec<(usize, u8)>,
+    pub edits: Vec<(usize, u8)>,
     /// Tiles that would have crossed into the other bank and were clamped to
     /// the chosen bank's edge instead.
-    pub clamped:  u32,
+    pub clamped: u32,
 }
 
 /// Pure helper for Lunar Magic's "Add Offset to Background Tiles".
@@ -138,11 +138,11 @@ pub type BackgroundTileID = u8;
 
 #[derive(Debug, Clone)]
 pub struct BackgroundData {
-    tile_ids:        Vec<BackgroundTileID>,
+    tile_ids: Vec<BackgroundTileID>,
     compressed_size: usize,
     /// Background Map16 bank ("page") 0 or 1, derived from the Layer 2
     /// pointer via [`bg_high_byte_for_pointer`].
-    high_byte:       u8,
+    high_byte: u8,
 }
 
 // -------------------------------------------------------------------------------------------------

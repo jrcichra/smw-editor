@@ -18,31 +18,6 @@ use smwe_rom::{
 use super::UiLevelEditor;
 use crate::ui::tool::DockableEditorTool;
 
-/// Does this ROM image carry a 0x200-byte SMC copier header?
-pub(super) fn smc_header_offset(rom_bytes: &[u8]) -> usize {
-    if rom_bytes.len() % 0x400 == 0x200 {
-        0x200
-    } else {
-        0
-    }
-}
-
-/// Write `rom_bytes` back to the ROM file with a `.bak` backup and an atomic
-/// temp-file rename, mirroring the main save path.
-pub(super) fn write_rom_file_atomic(rom_path: &std::path::Path, rom_bytes: &[u8]) -> anyhow::Result<()> {
-    if rom_path.exists() {
-        let bak_path =
-            rom_path.with_extension(format!("{}.bak", rom_path.extension().and_then(|e| e.to_str()).unwrap_or("smc")));
-        std::fs::copy(rom_path, &bak_path)?;
-    }
-    let dest_dir = rom_path.parent().unwrap_or_else(|| std::path::Path::new("."));
-    let tmp_path =
-        dest_dir.join(format!(".{}.tmp", rom_path.file_name().and_then(|n| n.to_str()).unwrap_or("rom_save")));
-    std::fs::write(&tmp_path, rom_bytes)?;
-    std::fs::rename(&tmp_path, rom_path)?;
-    Ok(())
-}
-
 impl UiLevelEditor {
     /// Export the current level (with unsaved edits applied) to an `.mwl`
     /// file chosen via a save dialog.
@@ -123,9 +98,9 @@ impl UiLevelEditor {
 
         let result = (|| -> anyhow::Result<String> {
             let mut rom_bytes = std::fs::read(&self.rom_path)?;
-            let header_offset = smc_header_offset(&rom_bytes);
+            let header_offset = smwe_rom::rom_expansion::smc_header_offset(&rom_bytes);
             mwl::import_level(&mut rom_bytes, &mwl, self.level_num as u32, header_offset)?;
-            write_rom_file_atomic(&self.rom_path, &rom_bytes)?;
+            crate::ui::atomic_write_with_backup(&self.rom_path, &rom_bytes)?;
             // Re-parse so the editor (and its level view) reflect the import.
             let fresh = SmwRom::from_file(&self.rom_path)?;
             self.rom = Arc::new(fresh);

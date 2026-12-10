@@ -9,8 +9,8 @@ const OW_L2_COLS: u32 = 64;
 const OW_L2_ROWS: u32 = 64;
 
 use smw_editor::render_util::{read_color, render_tile};
-use smw_editor::render_util::{tilemap_vram_addr};
-fn main() {
+use smw_editor::render_util::{tilemap_vram_addr, SANS_CANDIDATES};
+fn main() -> anyhow::Result<()> {
     let args: Vec<String> = env::args().collect();
     let rom_path = args
         .iter()
@@ -26,16 +26,16 @@ fn main() {
         args.iter().find_map(|a| a.strip_prefix("--anim-ticks=")).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
 
     let raw = std::fs::read(rom_path).expect("cannot read smw.smc");
-    let rom_bytes = if raw.len() % 0x400 == 0x200 { raw[0x200..].to_vec() } else { raw };
+    let rom_bytes = raw[smwe_rom::rom_expansion::smc_header_offset(&raw)..].to_vec();
 
     if args.iter().any(|a| a == "--dump-levels") {
         dump_levels(&rom_bytes);
-        return;
+        return Ok(());
     }
 
     if args.iter().any(|a| a == "--dump-events") {
         dump_events(&rom_bytes);
-        return;
+        return Ok(());
     }
 
     let mut emu_rom = EmuRom::new(rom_bytes.clone());
@@ -52,7 +52,7 @@ fn main() {
 
     if args.iter().any(|a| a == "--dump-l1-atlas") {
         dump_l1_atlas(&mut cpu, output);
-        return;
+        return Ok(());
     }
 
     if let Some(spec) = args.iter().find_map(|a| a.strip_prefix("--dump-l1=")) {
@@ -68,7 +68,7 @@ fn main() {
             }
             println!();
         }
-        return;
+        return Ok(());
     }
 
     let l2_scroll_x = i16::from_le_bytes(cpu.mem.load_u16(0x001E).to_le_bytes()) as i32;
@@ -86,12 +86,13 @@ fn main() {
 
     let img = ImageBuffer::<Rgb<u8>, _>::from_raw(w, h, pixels).expect("image buffer");
     let img = if let Some(spec) = args.iter().find_map(|a| a.strip_prefix("--l2-markers=")) {
-        draw_l2_markers(&rom_bytes, img, spec)
+        draw_l2_markers(&rom_bytes, img, spec)?
     } else {
         img
     };
-    img.save(output).expect("save png");
+    img.save(output)?;
     println!("wrote {output}");
+    Ok(())
 }
 
 /// Dump all 256 Map16Common OW L1 tile IDs as a labeled 16x16 grid atlas, using
@@ -350,7 +351,9 @@ fn render_bg_full(vram: &[u8], tilemap_base: usize, width: u32, cgram: &[u8], pi
 /// A header band labels the events and marker count. Every position and kind
 /// comes from the real parsed ROM tables (`OverworldL2Events`), and the map
 /// underneath is the real emulated render.
-fn draw_l2_markers(rom_bytes: &[u8], img: ImageBuffer<Rgb<u8>, Vec<u8>>, spec: &str) -> ImageBuffer<Rgb<u8>, Vec<u8>> {
+fn draw_l2_markers(
+    rom_bytes: &[u8], img: ImageBuffer<Rgb<u8>, Vec<u8>>, spec: &str,
+) -> anyhow::Result<ImageBuffer<Rgb<u8>, Vec<u8>>> {
     use smwe_rom::overworld::{L2EventKind, OverworldL2Events, OW_EVENT_COUNT};
     let rom = smwe_rom::snes_utils::rom::Rom::new(rom_bytes.to_vec()).expect("rom parse");
     let l2 = OverworldL2Events::parse(&rom).expect("L2 events parse");
@@ -408,8 +411,8 @@ fn draw_l2_markers(rom_bytes: &[u8], img: ImageBuffer<Rgb<u8>, Vec<u8>>, spec: &
         format!("events [{}]", events.iter().map(|e| e.to_string()).collect::<Vec<_>>().join(","))
     };
     let title = format!("L2 event targets — {ev_label} ({} markers; cyan=stream, orange=tilemap copy)", markers.len());
-    draw_text_simple(&mut out, &title, 8, 20);
-    out
+    draw_text_simple(&mut out, &title, 8, 20)?;
+    Ok(out)
 }
 
 fn draw_ring(img: &mut ImageBuffer<Rgb<u8>, Vec<u8>>, cx: u32, cy: u32, r: u32, color: Rgb<u8>) {
@@ -434,11 +437,11 @@ fn draw_ring(img: &mut ImageBuffer<Rgb<u8>, Vec<u8>>, cx: u32, cy: u32, r: u32, 
     }
 }
 
-fn draw_text_simple(img: &mut ImageBuffer<Rgb<u8>, Vec<u8>>, text: &str, x: i32, baseline_y: i32) {
-    use ab_glyph::{Font, FontRef, Glyph, Point, PxScale, ScaleFont};
-    let data = std::fs::read("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf").expect("font");
-    let leaked: &'static [u8] = Box::leak(data.into_boxed_slice());
-    let font = FontRef::try_from_slice(leaked).expect("font parse");
+fn draw_text_simple(
+    img: &mut ImageBuffer<Rgb<u8>, Vec<u8>>, text: &str, x: i32, baseline_y: i32,
+) -> anyhow::Result<()> {
+    use ab_glyph::{Font, Glyph, Point, PxScale, ScaleFont};
+    let font = smw_editor::render_util::load_font(SANS_CANDIDATES)?;
     let px = 15.0;
     let scaled = font.as_scaled(PxScale::from(px));
     let mut caret_x = x as f32;
@@ -465,4 +468,5 @@ fn draw_text_simple(img: &mut ImageBuffer<Rgb<u8>, Vec<u8>>, text: &str, x: i32,
         prev = Some(id);
         caret_x += scaled.h_advance(id);
     }
+    Ok(())
 }

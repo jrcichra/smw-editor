@@ -11,3 +11,20 @@ root:
   level: info
   appenders:
     - stdout
+
+# winit and zbus log a lot at INFO: zbus dumps whole D-Bus frames as byte
+# arrays on every handshake, which buried the app's own lines completely. They
+# still report warnings and errors.
+loggers:
+  winit:
+    level: warn
+    appenders:
+      - stdout
+  zbus:
+    level: warn
+    appenders:
+      - stdout
+  tracing:
+    level: warn
+    appenders:
+      - stdout

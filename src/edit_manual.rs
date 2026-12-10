@@ -30,20 +30,20 @@ pub enum ObjectEntryKind {
 /// A decoded 3-byte object entry.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct DecodedObject {
-    pub kind:       ObjectEntryKind,
+    pub kind: ObjectEntryKind,
     /// Bit 7 of byte 0 — the "new screen" flag as stored in the stream.
     pub new_screen: bool,
     /// Standard object number (`BBbbbb`, 6 bits) or extended object number
     /// (byte 2). For exits this is the destination/secondary ID low bits;
     /// for screen jumps it is the screen number.
-    pub id:         u8,
+    pub id: u8,
     /// Local X within the screen (`XXXX`, 4 bits).
-    pub x_field:    u8,
+    pub x_field: u8,
     /// Local Y within the screen (`YYYYY`, 5 bits).
-    pub y_field:    u8,
+    pub y_field: u8,
     /// Standard objects: the settings byte. Extended objects: same as `id`.
     /// Exits: byte 3 (destination ID low byte) is not part of this triple.
-    pub settings:   u8,
+    pub settings: u8,
 }
 
 /// Classify a 3-byte object entry.
@@ -105,25 +105,25 @@ pub fn encode_object_bytes(
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct DecodedSprite {
     /// X tile within the screen (4 bits).
-    pub x_tile:     u8,
+    pub x_tile: u8,
     /// Y tile (5 bits).
-    pub y_tile:     u8,
+    pub y_tile: u8,
     /// Screen number (5 bits).
-    pub screen:     u8,
+    pub screen: u8,
     /// Sprite extra bits (2 bits).
     pub extra_bits: u8,
     /// Sprite ID.
-    pub sprite_id:  u8,
+    pub sprite_id: u8,
 }
 
 /// Decode a 3-byte sprite entry into its fields.
 pub fn decode_sprite_bytes(b: [u8; 3]) -> DecodedSprite {
     DecodedSprite {
-        x_tile:     b[1] >> 4,
-        y_tile:     ((b[0] & 0x01) << 4) | (b[0] >> 4),
-        screen:     ((b[0] & 0x02) << 3) | (b[1] & 0x0F),
+        x_tile: b[1] >> 4,
+        y_tile: ((b[0] & 0x01) << 4) | (b[0] >> 4),
+        screen: ((b[0] & 0x02) << 3) | (b[1] & 0x0F),
         extra_bits: (b[0] >> 2) & 0x03,
-        sprite_id:  b[2],
+        sprite_id: b[2],
     }
 }
 
@@ -280,13 +280,7 @@ mod tests {
         let bytes = encode_sprite_bytes(0x7, 0x1B, 0x12, 2, 0x35);
         assert_eq!(bytes, [0xB0 | (1 << 1) | (2 << 2) | 1, 0x72, 0x35]);
         let d = decode_sprite_bytes(bytes);
-        assert_eq!(d, DecodedSprite {
-            x_tile:     0x7,
-            y_tile:     0x1B,
-            screen:     0x12,
-            extra_bits: 2,
-            sprite_id:  0x35,
-        });
+        assert_eq!(d, DecodedSprite { x_tile: 0x7, y_tile: 0x1B, screen: 0x12, extra_bits: 2, sprite_id: 0x35 });
         assert_eq!(encode_sprite_bytes(d.x_tile, d.y_tile, d.screen, d.extra_bits, d.sprite_id), bytes);
     }
 

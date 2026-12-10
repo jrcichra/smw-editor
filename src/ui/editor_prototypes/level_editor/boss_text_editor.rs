@@ -230,7 +230,7 @@ impl UiLevelEditor {
                                     }
                                 }
                                 let color_img =
-                                    egui::ColorImage { size: [w as usize, h as usize], pixels };
+                                    egui::ColorImage::new([w as usize, h as usize], pixels);
                                 let tex = ui.ctx().load_texture(
                                     format!("boss_text_raster_{b}_{m}"),
                                     color_img,

@@ -139,23 +139,23 @@ impl TitleCreditsRegion {
 pub struct TitleCreditsLayout {
     /// Immediate operand selecting the title screen's overworld submap
     /// (`LDA.B #…` in `GM03LoadTitleScreen`).
-    pub title_submap_operand:     AddrSnes,
+    pub title_submap_operand: AddrSnes,
     /// `TitleScreenInputSeq`: the title demo controller playback.
-    pub title_input_seq:          AddrSnes,
+    pub title_input_seq: AddrSnes,
     /// Fixed slot size for the input sequence (`$FF`-terminated).
-    pub title_input_seq_max:      usize,
+    pub title_input_seq_max: usize,
     /// Title logo stripe image (`TitleScreenStripe`).
-    pub title_stripe:             AddrSnes,
+    pub title_stripe: AddrSnes,
     /// Fixed slot size for the title stripe (`$FF`-terminated).
-    pub title_stripe_max:         usize,
+    pub title_stripe_max: usize,
     /// Player-select menu stripe image (`PlayerSelectStripe`).
-    pub player_select_stripe:     AddrSnes,
+    pub player_select_stripe: AddrSnes,
     /// Fixed slot size for the menu stripe (`$FF`-terminated).
     pub player_select_stripe_max: usize,
     /// Per-scene enemy-name stripe image starts (`EnemyNameStripe00..0C`).
-    pub enemy_name_starts:        [AddrSnes; ENEMY_NAME_COUNT],
+    pub enemy_name_starts: [AddrSnes; ENEMY_NAME_COUNT],
     /// End of the enemy-name stripe region (start of the next data block).
-    pub enemy_name_end:           AddrSnes,
+    pub enemy_name_end: AddrSnes,
 }
 
 impl TitleCreditsLayout {
@@ -173,15 +173,15 @@ impl TitleCreditsLayout {
 
 /// U.S. layout: the long-standing fixed addresses.
 pub const LAYOUT_US: TitleCreditsLayout = TitleCreditsLayout {
-    title_submap_operand:     TITLE_SUBMAP_OPERAND_SNES,
-    title_input_seq:          TITLE_INPUT_SEQ_SNES,
-    title_input_seq_max:      TITLE_INPUT_SEQ_MAX_SIZE,
-    title_stripe:             TITLE_SCREEN_STRIPE_SNES,
-    title_stripe_max:         TITLE_SCREEN_STRIPE_MAX_SIZE,
-    player_select_stripe:     PLAYER_SELECT_STRIPE_SNES,
+    title_submap_operand: TITLE_SUBMAP_OPERAND_SNES,
+    title_input_seq: TITLE_INPUT_SEQ_SNES,
+    title_input_seq_max: TITLE_INPUT_SEQ_MAX_SIZE,
+    title_stripe: TITLE_SCREEN_STRIPE_SNES,
+    title_stripe_max: TITLE_SCREEN_STRIPE_MAX_SIZE,
+    player_select_stripe: PLAYER_SELECT_STRIPE_SNES,
     player_select_stripe_max: PLAYER_SELECT_STRIPE_MAX_SIZE,
-    enemy_name_starts:        ENEMY_NAME_STRIPE_STARTS,
-    enemy_name_end:           ENEMY_NAME_STRIPE_END_SNES,
+    enemy_name_starts: ENEMY_NAME_STRIPE_STARTS,
+    enemy_name_end: ENEMY_NAME_STRIPE_END_SNES,
 };
 
 /// Japanese layout (Lunar Magic v1.30 parity).
@@ -209,14 +209,14 @@ pub const LAYOUT_US: TitleCreditsLayout = TitleCreditsLayout {
 ///   delta is a flat `−$6B` across the whole `$00944A..$009765` span (no
 ///   differing blocks in between, per `differences.txt`).
 pub const LAYOUT_JP: TitleCreditsLayout = TitleCreditsLayout {
-    title_submap_operand:     AddrSnes(0x009663),
-    title_input_seq:          AddrSnes(0x009BB4),
-    title_input_seq_max:      0x009C42 - 0x009BB4,
-    title_stripe:             AddrSnes(0x05AF2C),
-    title_stripe_max:         893,
-    player_select_stripe:     AddrSnes(0x05B358),
+    title_submap_operand: AddrSnes(0x009663),
+    title_input_seq: AddrSnes(0x009BB4),
+    title_input_seq_max: 0x009C42 - 0x009BB4,
+    title_stripe: AddrSnes(0x05AF2C),
+    title_stripe_max: 893,
+    player_select_stripe: AddrSnes(0x05B358),
     player_select_stripe_max: 91,
-    enemy_name_starts:        [
+    enemy_name_starts: [
         AddrSnes(0x0DF300),
         AddrSnes(0x0DF427),
         AddrSnes(0x0DF4F4),
@@ -231,12 +231,12 @@ pub const LAYOUT_JP: TitleCreditsLayout = TitleCreditsLayout {
         AddrSnes(0x0DFBF1),
         AddrSnes(0x0DFC76),
     ],
-    enemy_name_end:           AddrSnes(0x0DFCEB),
+    enemy_name_end: AddrSnes(0x0DFCEB),
 };
 
 #[derive(Debug, Clone)]
 pub struct TitleDemoInput {
-    pub buttons:  u8,
+    pub buttons: u8,
     pub duration: u8,
 }
 
@@ -325,12 +325,12 @@ pub fn decode_title_moves_file(bytes: &[u8]) -> anyhow::Result<TitleMovesPlaybac
 /// reuse the real `title_input_bytes` encode path (and its slot-size check).
 fn dummy_inputs(inputs: &[TitleDemoInput]) -> TitleCreditsData {
     TitleCreditsData {
-        region:               TitleCreditsRegion::Us, // overwritten by caller
-        title_submap:         0,
-        title_demo_inputs:    inputs.to_vec(),
-        title_screen_stripe:  vec![0xFF],
+        region: TitleCreditsRegion::Us, // overwritten by caller
+        title_submap: 0,
+        title_demo_inputs: inputs.to_vec(),
+        title_screen_stripe: vec![0xFF],
         player_select_stripe: vec![0xFF],
-        enemy_name_stripes:   vec![Vec::new(); ENEMY_NAME_COUNT],
+        enemy_name_stripes: vec![Vec::new(); ENEMY_NAME_COUNT],
     }
 }
 
@@ -338,12 +338,12 @@ fn dummy_inputs(inputs: &[TitleDemoInput]) -> TitleCreditsData {
 pub struct TitleCreditsData {
     /// Regional fixed-slot layout, detected from the ROM's internal header
     /// at load time (Lunar Magic v1.30 parity: Japanese ROM support).
-    pub region:               TitleCreditsRegion,
-    pub title_submap:         u8,
-    pub title_demo_inputs:    Vec<TitleDemoInput>,
-    pub title_screen_stripe:  Vec<u8>,
+    pub region: TitleCreditsRegion,
+    pub title_submap: u8,
+    pub title_demo_inputs: Vec<TitleDemoInput>,
+    pub title_screen_stripe: Vec<u8>,
     pub player_select_stripe: Vec<u8>,
-    pub enemy_name_stripes:   Vec<Vec<u8>>,
+    pub enemy_name_stripes: Vec<Vec<u8>>,
 }
 
 impl TitleCreditsData {
@@ -565,12 +565,12 @@ mod tests {
     #[test]
     fn title_input_bytes_include_terminator() {
         let data = TitleCreditsData {
-            region:               TitleCreditsRegion::Us,
-            title_submap:         0,
-            title_demo_inputs:    vec![TitleDemoInput { buttons: 0x41, duration: 0x0F }],
-            title_screen_stripe:  vec![0xFF],
+            region: TitleCreditsRegion::Us,
+            title_submap: 0,
+            title_demo_inputs: vec![TitleDemoInput { buttons: 0x41, duration: 0x0F }],
+            title_screen_stripe: vec![0xFF],
             player_select_stripe: vec![0xFF],
-            enemy_name_stripes:   vec![Vec::new(); ENEMY_NAME_COUNT],
+            enemy_name_stripes: vec![Vec::new(); ENEMY_NAME_COUNT],
         };
         assert_eq!(data.title_input_bytes().unwrap(), vec![0x41, 0x0F, 0xFF]);
     }

@@ -38,15 +38,15 @@ pub const START_POSITIONS_LEN: usize = 22;
 pub struct PlayerStart {
     /// Which submap the player appears on (0..=6, see
     /// [`SUBMAP_NAMES`][crate::overworld::SUBMAP_NAMES]).
-    pub submap:  u8,
+    pub submap: u8,
     /// Horizontal pixel position on the main-map pixel space.
     pub pixel_x: u16,
     /// Vertical pixel position on the main-map pixel space.
     pub pixel_y: u16,
     /// Horizontal 16×16-tile position (`pixel_x >> 4`).
-    pub tile_x:  u16,
+    pub tile_x: u16,
     /// Vertical 16×16-tile position (`pixel_y >> 4`).
-    pub tile_y:  u16,
+    pub tile_y: u16,
 }
 
 impl PlayerStart {
@@ -74,8 +74,8 @@ impl PlayerStart {
 /// words the table carries alongside them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OverworldStartPositions {
-    pub mario:      PlayerStart,
-    pub luigi:      PlayerStart,
+    pub mario: PlayerStart,
+    pub luigi: PlayerStart,
     /// Mario's initial animation word (`[2..4]`, vanilla = 2).
     pub mario_anim: u16,
     /// Luigi's initial animation word (`[4..6]`, vanilla = 2).
@@ -107,8 +107,8 @@ impl OverworldStartPositions {
             tile_y: w(ty),
         };
         Self {
-            mario:      player(bytes[0], 6, 8, 14, 16),
-            luigi:      player(bytes[1], 10, 12, 18, 20),
+            mario: player(bytes[0], 6, 8, 14, 16),
+            luigi: player(bytes[1], 10, 12, 18, 20),
             mario_anim: w(2),
             luigi_anim: w(4),
         }

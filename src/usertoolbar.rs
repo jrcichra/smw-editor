@@ -86,25 +86,25 @@ pub struct GlobalOptions {
     /// `LM_DISPLAY_ERRORS <n>`: cap on the number of parse/launch errors
     /// shown to the user. Defaults to 10 when absent (LM's example files all
     /// use 10).
-    pub display_errors:                 u32,
+    pub display_errors: u32,
     /// `LM_NO_TOOLBAR`: hide the second toolbar; shortcuts stay active.
-    pub no_toolbar:                     bool,
+    pub no_toolbar: bool,
     /// `LM_SETIMAGE_SIZE <n>`: Windows-only icon size. Parsed, unused here.
-    pub setimage_size:                  Option<u32>,
+    pub setimage_size: Option<u32>,
     /// `LM_USEIMAGE_FORCE` / `LM_USEIMAGE_FORCE_ALL`: Windows-only icon
     /// source overrides. Parsed, unused here.
-    pub useimage_force:                 bool,
-    pub useimage_force_all:             bool,
+    pub useimage_force: bool,
+    pub useimage_force_all: bool,
     /// `LM_ALLOW_MULT_INSTANCES` (+ `_FORCE_ALL`): a click may launch another
     /// process even while one from the same button is still running.
-    pub allow_mult_instances:           bool,
+    pub allow_mult_instances: bool,
     pub allow_mult_instances_force_all: bool,
     /// `LM_NO_CONSOLE_WINDOW`: hide the console for launched console programs
     /// (Windows-only; parsed, applied on Windows only).
-    pub no_console_window:              bool,
+    pub no_console_window: bool,
     /// `LM_OPEN_OTHER`: launch via the OS file association (ShellExecute /
     /// `open` / `xdg-open`) instead of running the program directly.
-    pub open_other:                     bool,
+    pub open_other: bool,
 }
 
 /// Where a button's image comes from. Windows-only in LM; retained for
@@ -121,9 +121,9 @@ pub enum ImageMode {
 /// A keyboard shortcut: main key plus modifiers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shortcut {
-    pub key:   KeySpec,
-    pub ctrl:  bool,
-    pub alt:   bool,
+    pub key: KeySpec,
+    pub ctrl: bool,
+    pub alt: bool,
     pub shift: bool,
 }
 
@@ -168,26 +168,26 @@ pub enum NamedKey {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExternalButton {
     /// Program plus arguments, in order (`"prog" "arg"` → `["prog", "arg"]`).
-    pub command:    Vec<String>,
+    pub command: Vec<String>,
     /// Icon index into the program's icon resources (Windows-only).
     pub icon_index: u32,
     /// Tooltip; `\n` escapes already converted to newlines.
-    pub tooltip:    String,
-    pub image:      ImageMode,
-    pub shortcut:   Option<Shortcut>,
+    pub tooltip: String,
+    pub image: ImageMode,
+    pub shortcut: Option<Shortcut>,
     /// Working directory line, verbatim (quotes stripped).
-    pub workdir:    Option<String>,
+    pub workdir: Option<String>,
 }
 
 /// A button that invokes an internal editor command by `LM_…` name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InternalButton {
     /// The `LM_…` keyword, e.g. `LM_VIEW_OVERWORLD`.
-    pub name:       String,
+    pub name: String,
     pub icon_index: u32,
-    pub tooltip:    String,
-    pub image:      ImageMode,
-    pub shortcut:   Option<Shortcut>,
+    pub tooltip: String,
+    pub image: ImageMode,
+    pub shortcut: Option<Shortcut>,
 }
 
 impl InternalButton {
@@ -251,7 +251,7 @@ impl ToolbarButton {
 /// `LM_DISPLAY_ERRORS` of these and keeps the buttons that parsed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParseError {
-    pub line:    usize,
+    pub line: usize,
     pub message: String,
 }
 
@@ -267,7 +267,7 @@ pub struct UserToolbarConfig {
     pub options: GlobalOptions,
     pub buttons: Vec<ToolbarButton>,
     /// Non-fatal problems; the UI shows at most `options.display_errors`.
-    pub errors:  Vec<ParseError>,
+    pub errors: Vec<ParseError>,
 }
 
 /// Split a comma-separated token line, keeping `"quoted, parts"` together.
@@ -351,10 +351,8 @@ fn parse_image_mode(line: &str, errors: &mut Vec<ParseError>, lineno: usize) -> 
         "LM_DEFAULT" => ImageMode::Default,
         "LM_USEIMAGE_LIST" => ImageMode::UseImageList,
         other => {
-            errors.push(ParseError {
-                line:    lineno,
-                message: format!("unknown image mode `{other}`, using LM_DEFAULT"),
-            });
+            errors
+                .push(ParseError { line: lineno, message: format!("unknown image mode `{other}`, using LM_DEFAULT") });
             ImageMode::Default
         }
     }
@@ -493,7 +491,7 @@ fn apply_global_option(token: &str, options: &mut GlobalOptions, errors: &mut Ve
             match arg.and_then(|a| a.parse::<u32>().ok()) {
                 Some(n) => options.display_errors = n,
                 None => errors.push(ParseError {
-                    line:    lineno,
+                    line: lineno,
                     message: format!("LM_DISPLAY_ERRORS needs a number, got `{token}`"),
                 }),
             }
@@ -507,7 +505,7 @@ fn apply_global_option(token: &str, options: &mut GlobalOptions, errors: &mut Ve
             match arg.and_then(|a| a.parse::<u32>().ok()) {
                 Some(n) => options.setimage_size = Some(n),
                 None => errors.push(ParseError {
-                    line:    lineno,
+                    line: lineno,
                     message: format!("LM_SETIMAGE_SIZE needs a number, got `{token}`"),
                 }),
             }
@@ -557,13 +555,13 @@ pub fn parse(text: &str) -> UserToolbarConfig {
 
     // Partially built button: (command token, is_internal, icon, tooltip, image, shortcut, workdir).
     struct Partial {
-        command:    String,
-        internal:   bool,
+        command: String,
+        internal: bool,
         icon_index: u32,
-        tooltip:    String,
-        image:      ImageMode,
-        shortcut:   Option<Shortcut>,
-        workdir:    Option<String>,
+        tooltip: String,
+        image: ImageMode,
+        shortcut: Option<Shortcut>,
+        workdir: Option<String>,
     }
 
     let mut buttons: Vec<ToolbarButton> = Vec::new();
@@ -577,20 +575,20 @@ pub fn parse(text: &str) -> UserToolbarConfig {
         if let Some(p) = partial.take() {
             let button = if p.internal {
                 ToolbarButton::Internal(InternalButton {
-                    name:       p.command,
+                    name: p.command,
                     icon_index: p.icon_index,
-                    tooltip:    p.tooltip,
-                    image:      p.image,
-                    shortcut:   p.shortcut,
+                    tooltip: p.tooltip,
+                    image: p.image,
+                    shortcut: p.shortcut,
                 })
             } else {
                 ToolbarButton::External(ExternalButton {
-                    command:    split_command_line(&p.command),
+                    command: split_command_line(&p.command),
                     icon_index: p.icon_index,
-                    tooltip:    p.tooltip,
-                    image:      p.image,
-                    shortcut:   p.shortcut,
-                    workdir:    p.workdir,
+                    tooltip: p.tooltip,
+                    image: p.image,
+                    shortcut: p.shortcut,
+                    workdir: p.workdir,
                 })
             };
             buttons.push(button);
@@ -620,29 +618,29 @@ pub fn parse(text: &str) -> UserToolbarConfig {
             Ctx::Global
         } else if cmd.starts_with("LM_") {
             *partial = Some(Partial {
-                command:    cmd.to_string(),
-                internal:   true,
+                command: cmd.to_string(),
+                internal: true,
                 icon_index: 0,
-                tooltip:    String::new(),
-                image:      ImageMode::Default,
-                shortcut:   None,
-                workdir:    None,
+                tooltip: String::new(),
+                image: ImageMode::Default,
+                shortcut: None,
+                workdir: None,
             });
             Ctx::WantFields(4)
         } else if cmd.starts_with('"') {
             *partial = Some(Partial {
-                command:    cmd.to_string(),
-                internal:   false,
+                command: cmd.to_string(),
+                internal: false,
                 icon_index: 0,
-                tooltip:    String::new(),
-                image:      ImageMode::Default,
-                shortcut:   None,
-                workdir:    None,
+                tooltip: String::new(),
+                image: ImageMode::Default,
+                shortcut: None,
+                workdir: None,
             });
             Ctx::WantFields(4)
         } else {
             errors.push(ParseError {
-                line:    lineno,
+                line: lineno,
                 message: format!(
                     "expected LM_SPACER, an LM_ command, or a quoted command after ***START***, got `{cmd}`"
                 ),
@@ -728,8 +726,7 @@ pub fn parse(text: &str) -> UserToolbarConfig {
 
 /// Default `usertoolbar.txt` search paths, in order:
 /// 1. beside the executable (LM's own convention),
-/// 2. the per-user config dir (`%APPDATA%\smwe`, `~/Library/Application
-///    Support/smwe`, `$XDG_CONFIG_HOME/smwe` or `~/.config/smwe`).
+/// 2. the per-user config dir; see [`crate::config_path`].
 pub fn default_search_paths() -> Vec<std::path::PathBuf> {
     let mut paths = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
@@ -737,32 +734,7 @@ pub fn default_search_paths() -> Vec<std::path::PathBuf> {
             paths.push(dir.join("usertoolbar.txt"));
         }
     }
-    #[cfg(target_os = "windows")]
-    {
-        let base =
-            std::env::var_os("APPDATA").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from("."));
-        paths.push(base.join("smwe").join("usertoolbar.txt"));
-    }
-    #[cfg(target_os = "macos")]
-    {
-        if let Some(home) = std::env::var_os("HOME") {
-            paths.push(
-                std::path::PathBuf::from(home)
-                    .join("Library")
-                    .join("Application Support")
-                    .join("smwe")
-                    .join("usertoolbar.txt"),
-            );
-        }
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    {
-        let base = std::env::var_os("XDG_CONFIG_HOME")
-            .map(std::path::PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))
-            .unwrap_or_else(|| std::path::PathBuf::from("."));
-        paths.push(base.join("smwe").join("usertoolbar.txt"));
-    }
+    paths.push(crate::config_path::store_path("usertoolbar.txt"));
     paths
 }
 

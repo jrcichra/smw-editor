@@ -96,12 +96,12 @@ pub const VRAM_TILE_BYTES: usize = 32;
 #[repr(u8)]
 pub enum ExAnimFrameKind {
     /// Copy `units_per_frame` 8x8 tiles' graphics to `dest` in VRAM.
-    Line8x8       = 0,
+    Line8x8 = 0,
     /// Same copy semantics as [`ExAnimFrameKind::Line8x8`]; the dialog groups
     /// the units 2x2 as 16x16 blocks, like LM's 16x16 line types.
-    Line16x16     = 1,
+    Line16x16 = 1,
     /// Write `units_per_frame` BGR555 colors to CGRAM at `dest` per step.
-    Palette       = 2,
+    Palette = 2,
     /// Rotate a ring of `units_per_frame` BGR555 colors at CGRAM `dest`.
     PaletteRotate = 3,
 }
@@ -141,9 +141,9 @@ impl ExAnimFrameKind {
 #[repr(u8)]
 pub enum ExAnimTrigger {
     #[default]
-    Always  = 0,
-    OnOff   = 1,
-    Manual  = 2,
+    Always = 0,
+    OnOff = 1,
+    Manual = 2,
     OneShot = 3,
 }
 
@@ -171,24 +171,24 @@ impl ExAnimTrigger {
 /// One animation frame: `frames` steps of `units_per_frame` units each.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExAnimFrame {
-    pub kind:            ExAnimFrameKind,
-    pub dest:            u16,
+    pub kind: ExAnimFrameKind,
+    pub dest: u16,
     /// Editor ticks per animation step; 0 means every tick.
-    pub speed:           u8,
-    pub trigger:         ExAnimTrigger,
+    pub speed: u8,
+    pub trigger: ExAnimTrigger,
     /// One-shot trigger number (LM's "One shot 0-F"), 0..=0xF. Only
     /// meaningful when [`ExAnimFrame::trigger`] is
     /// [`ExAnimTrigger::OneShot`]; stored (but ignored) otherwise so a
     /// trigger switch away and back restores the number. Encoded in the
     /// high nibble of the trigger byte (see [`encode_frame`]); blocks
     /// written before this field existed decode with 0.
-    pub trigger_num:     u8,
+    pub trigger_num: u8,
     /// Animation steps, 1..=[`EXANIM_MAX_FRAMES`].
-    pub frames:          u16,
+    pub frames: u16,
     pub units_per_frame: u8,
     /// Line kinds: source VRAM word addresses. Palette: BGR555 colors.
     /// Rotate: one ring of `units_per_frame` colors.
-    pub payload:         Vec<u16>,
+    pub payload: Vec<u16>,
 }
 
 impl ExAnimFrame {
@@ -211,7 +211,7 @@ impl ExAnimFrame {
         if self.payload.len() != self.payload_len() {
             return Err(ExAnimError::PayloadLengthMismatch {
                 expected: self.payload_len(),
-                actual:   self.payload.len(),
+                actual: self.payload.len(),
             });
         }
         Ok(())
@@ -300,14 +300,14 @@ impl ExAnimFrame {
 impl Default for ExAnimFrame {
     fn default() -> Self {
         Self {
-            kind:            ExAnimFrameKind::Line8x8,
-            dest:            0,
-            speed:           0,
-            trigger:         ExAnimTrigger::Always,
-            trigger_num:     0,
-            frames:          2,
+            kind: ExAnimFrameKind::Line8x8,
+            dest: 0,
+            speed: 0,
+            trigger: ExAnimTrigger::Always,
+            trigger_num: 0,
+            frames: 2,
             units_per_frame: 1,
-            payload:         vec![0, 0],
+            payload: vec![0, 0],
         }
     }
 }
@@ -316,7 +316,7 @@ impl Default for ExAnimFrame {
 /// are suppressed while it plays.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExAnimation {
-    pub frames:           Vec<ExAnimFrame>,
+    pub frames: Vec<ExAnimFrame>,
     pub disable_original: bool,
 }
 
@@ -326,8 +326,8 @@ pub struct ExAnimation {
 /// overworld").
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExAnimationData {
-    pub levels:    BTreeMap<u16, ExAnimation>,
-    pub global:    ExAnimation,
+    pub levels: BTreeMap<u16, ExAnimation>,
+    pub global: ExAnimation,
     pub overworld: ExAnimation,
 }
 
@@ -643,7 +643,7 @@ pub fn remap_addresses(anim: &mut ExAnimation, old: u16, new: u16, frames: bool,
 pub struct ExAnimWarning {
     /// Index of the offending frame in the validated list.
     pub frame: usize,
-    pub kind:  ExAnimWarningKind,
+    pub kind: ExAnimWarningKind,
 }
 
 /// The two checks Lunar Magic v3.40 added to the ExAnimated Frames dialogs.
@@ -715,7 +715,7 @@ pub fn validate_animation(anim: &ExAnimation) -> Vec<ExAnimWarning> {
         match seen[n] {
             Some(first) => warnings.push(ExAnimWarning {
                 frame: i,
-                kind:  ExAnimWarningKind::DuplicateOneShotTrigger { trigger_num: n as u8, other_frame: first },
+                kind: ExAnimWarningKind::DuplicateOneShotTrigger { trigger_num: n as u8, other_frame: first },
             }),
             None => seen[n] = Some(i),
         }
@@ -808,14 +808,14 @@ mod tests {
 
     fn sample_frame() -> ExAnimFrame {
         ExAnimFrame {
-            kind:            ExAnimFrameKind::Line8x8,
-            dest:            0x1000,
-            speed:           2,
-            trigger:         ExAnimTrigger::Always,
-            trigger_num:     0,
-            frames:          3,
+            kind: ExAnimFrameKind::Line8x8,
+            dest: 0x1000,
+            speed: 2,
+            trigger: ExAnimTrigger::Always,
+            trigger_num: 0,
+            frames: 3,
             units_per_frame: 2,
-            payload:         vec![0x2000, 0x2010, 0x2020, 0x2030, 0x2040, 0x2050],
+            payload: vec![0x2000, 0x2010, 0x2020, 0x2030, 0x2040, 0x2050],
         }
     }
 
@@ -842,14 +842,14 @@ mod tests {
         let mut data = ExAnimationData::default();
         data.levels.insert(0x105, ExAnimation { frames: vec![sample_frame()], disable_original: false });
         data.global.frames.push(ExAnimFrame {
-            kind:            ExAnimFrameKind::PaletteRotate,
-            dest:            0x20,
-            speed:           1,
-            trigger:         ExAnimTrigger::Always,
-            trigger_num:     0,
-            frames:          4,
+            kind: ExAnimFrameKind::PaletteRotate,
+            dest: 0x20,
+            speed: 1,
+            trigger: ExAnimTrigger::Always,
+            trigger_num: 0,
+            frames: 4,
             units_per_frame: 4,
-            payload:         vec![0x001F, 0x03E0, 0x7C00, 0x7FFF],
+            payload: vec![0x001F, 0x03E0, 0x7C00, 0x7FFF],
         });
         data.overworld = ExAnimation { frames: vec![sample_frame()], disable_original: true };
         let payload = encode_payload(&data).unwrap();
@@ -983,14 +983,14 @@ mod tests {
     #[test]
     fn apply_tick_palette_and_rotate() {
         let pal = ExAnimFrame {
-            kind:            ExAnimFrameKind::Palette,
-            dest:            0x10,
-            speed:           1,
-            trigger:         ExAnimTrigger::Always,
-            trigger_num:     0,
-            frames:          2,
+            kind: ExAnimFrameKind::Palette,
+            dest: 0x10,
+            speed: 1,
+            trigger: ExAnimTrigger::Always,
+            trigger_num: 0,
+            frames: 2,
             units_per_frame: 2,
-            payload:         vec![0x001F, 0x03E0, 0x7C00, 0x7FFF],
+            payload: vec![0x001F, 0x03E0, 0x7C00, 0x7FFF],
         };
         let anim = ExAnimation { frames: vec![pal], disable_original: false };
         let mut vram = vec![0u8; 0x10000];
@@ -1002,14 +1002,14 @@ mod tests {
         assert_eq!(u16::from_le_bytes([cgram[0x20], cgram[0x21]]), 0x7C00);
 
         let rot = ExAnimFrame {
-            kind:            ExAnimFrameKind::PaletteRotate,
-            dest:            0x30,
-            speed:           1,
-            trigger:         ExAnimTrigger::Always,
-            trigger_num:     0,
-            frames:          3,
+            kind: ExAnimFrameKind::PaletteRotate,
+            dest: 0x30,
+            speed: 1,
+            trigger: ExAnimTrigger::Always,
+            trigger_num: 0,
+            frames: 3,
             units_per_frame: 3,
-            payload:         vec![0x0001, 0x0002, 0x0003],
+            payload: vec![0x0001, 0x0002, 0x0003],
         };
         let anim = ExAnimation { frames: vec![rot], disable_original: false };
         apply_tick(&anim, 0, &mut vram, &mut cgram);
@@ -1022,36 +1022,36 @@ mod tests {
     #[test]
     fn remap_addresses_rewrites_payloads_and_dests() {
         let mut anim = ExAnimation {
-            frames:           vec![
+            frames: vec![
                 ExAnimFrame {
-                    kind:            ExAnimFrameKind::Line8x8,
-                    dest:            0x1000,
-                    speed:           0,
-                    trigger:         ExAnimTrigger::Always,
-                    trigger_num:     0,
-                    frames:          2,
+                    kind: ExAnimFrameKind::Line8x8,
+                    dest: 0x1000,
+                    speed: 0,
+                    trigger: ExAnimTrigger::Always,
+                    trigger_num: 0,
+                    frames: 2,
                     units_per_frame: 2,
-                    payload:         vec![0x2000, 0x2010, 0x2000, 0x2020],
+                    payload: vec![0x2000, 0x2010, 0x2000, 0x2020],
                 },
                 ExAnimFrame {
-                    kind:            ExAnimFrameKind::Line8x8,
-                    dest:            0x2000, // a destination that also matches `old`
-                    speed:           0,
-                    trigger:         ExAnimTrigger::Always,
-                    trigger_num:     0,
-                    frames:          1,
+                    kind: ExAnimFrameKind::Line8x8,
+                    dest: 0x2000, // a destination that also matches `old`
+                    speed: 0,
+                    trigger: ExAnimTrigger::Always,
+                    trigger_num: 0,
+                    frames: 1,
                     units_per_frame: 1,
-                    payload:         vec![0x3000],
+                    payload: vec![0x3000],
                 },
                 ExAnimFrame {
-                    kind:            ExAnimFrameKind::Palette,
-                    dest:            0x2000, // CGRAM address: must NOT be remapped
-                    speed:           0,
-                    trigger:         ExAnimTrigger::Always,
-                    trigger_num:     0,
-                    frames:          1,
+                    kind: ExAnimFrameKind::Palette,
+                    dest: 0x2000, // CGRAM address: must NOT be remapped
+                    speed: 0,
+                    trigger: ExAnimTrigger::Always,
+                    trigger_num: 0,
+                    frames: 1,
                     units_per_frame: 1,
-                    payload:         vec![0x2000], // a color, not an address: untouched
+                    payload: vec![0x2000], // a color, not an address: untouched
                 },
             ],
             disable_original: false,
@@ -1071,15 +1071,15 @@ mod tests {
     #[test]
     fn remap_addresses_scope_flags() {
         let mut anim = ExAnimation {
-            frames:           vec![ExAnimFrame {
-                kind:            ExAnimFrameKind::Line16x16,
-                dest:            0x1000,
-                speed:           0,
-                trigger:         ExAnimTrigger::Always,
-                trigger_num:     0,
-                frames:          1,
+            frames: vec![ExAnimFrame {
+                kind: ExAnimFrameKind::Line16x16,
+                dest: 0x1000,
+                speed: 0,
+                trigger: ExAnimTrigger::Always,
+                trigger_num: 0,
+                frames: 1,
                 units_per_frame: 1,
-                payload:         vec![0x1000],
+                payload: vec![0x1000],
             }],
             disable_original: false,
         };
@@ -1099,14 +1099,14 @@ mod tests {
     #[test]
     fn apply_tick_never_panics_on_bad_data() {
         let frame = ExAnimFrame {
-            kind:            ExAnimFrameKind::Line8x8,
-            dest:            0xFFF0, // near the end of VRAM
-            speed:           0,
-            trigger:         ExAnimTrigger::Always,
-            trigger_num:     0,
-            frames:          1,
+            kind: ExAnimFrameKind::Line8x8,
+            dest: 0xFFF0, // near the end of VRAM
+            speed: 0,
+            trigger: ExAnimTrigger::Always,
+            trigger_num: 0,
+            frames: 1,
             units_per_frame: 4,
-            payload:         vec![0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF], // out of range sources
+            payload: vec![0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF], // out of range sources
         };
         let anim = ExAnimation { frames: vec![frame], disable_original: false };
         let mut vram = vec![0u8; 0x10000];
@@ -1119,14 +1119,14 @@ mod tests {
     fn insert_frame_at_start_shifts_values_right() {
         // 3 steps of 2 tiles each.
         let mut frame = ExAnimFrame {
-            kind:            ExAnimFrameKind::Line8x8,
-            dest:            0x1000,
-            speed:           1,
-            trigger:         ExAnimTrigger::Always,
-            trigger_num:     0,
-            frames:          3,
+            kind: ExAnimFrameKind::Line8x8,
+            dest: 0x1000,
+            speed: 1,
+            trigger: ExAnimTrigger::Always,
+            trigger_num: 0,
+            frames: 3,
             units_per_frame: 2,
-            payload:         vec![0xA0, 0xA1, 0xB0, 0xB1, 0xC0, 0xC1],
+            payload: vec![0xA0, 0xA1, 0xB0, 0xB1, 0xC0, 0xC1],
         };
         frame.insert_frame_at_start();
         assert_eq!(frame.frames, 4);
@@ -1137,14 +1137,14 @@ mod tests {
     #[test]
     fn delete_frame_at_start_drops_step_zero() {
         let mut frame = ExAnimFrame {
-            kind:            ExAnimFrameKind::Palette,
-            dest:            0x10,
-            speed:           1,
-            trigger:         ExAnimTrigger::Always,
-            trigger_num:     0,
-            frames:          3,
+            kind: ExAnimFrameKind::Palette,
+            dest: 0x10,
+            speed: 1,
+            trigger: ExAnimTrigger::Always,
+            trigger_num: 0,
+            frames: 3,
             units_per_frame: 2,
-            payload:         vec![0xA0, 0xA1, 0xB0, 0xB1, 0xC0, 0xC1],
+            payload: vec![0xA0, 0xA1, 0xB0, 0xB1, 0xC0, 0xC1],
         };
         frame.delete_frame_at_start();
         assert_eq!(frame.frames, 2);
@@ -1155,14 +1155,14 @@ mod tests {
     #[test]
     fn rotate_steps_wraps_values_circularly() {
         let mut frame = ExAnimFrame {
-            kind:            ExAnimFrameKind::Line8x8,
-            dest:            0x1000,
-            speed:           1,
-            trigger:         ExAnimTrigger::Always,
-            trigger_num:     0,
-            frames:          3,
+            kind: ExAnimFrameKind::Line8x8,
+            dest: 0x1000,
+            speed: 1,
+            trigger: ExAnimTrigger::Always,
+            trigger_num: 0,
+            frames: 3,
             units_per_frame: 2,
-            payload:         vec![0xA0, 0xA1, 0xB0, 0xB1, 0xC0, 0xC1],
+            payload: vec![0xA0, 0xA1, 0xB0, 0xB1, 0xC0, 0xC1],
         };
         frame.rotate_steps_right();
         assert_eq!(frame.payload, vec![0xC0, 0xC1, 0xA0, 0xA1, 0xB0, 0xB1]);
@@ -1178,28 +1178,28 @@ mod tests {
     #[test]
     fn insert_delete_at_caps_are_noops() {
         let mut full = ExAnimFrame {
-            kind:            ExAnimFrameKind::Line8x8,
-            dest:            0,
-            speed:           0,
-            trigger:         ExAnimTrigger::Always,
-            trigger_num:     0,
-            frames:          EXANIM_MAX_FRAMES,
+            kind: ExAnimFrameKind::Line8x8,
+            dest: 0,
+            speed: 0,
+            trigger: ExAnimTrigger::Always,
+            trigger_num: 0,
+            frames: EXANIM_MAX_FRAMES,
             units_per_frame: 1,
-            payload:         vec![0; EXANIM_MAX_FRAMES as usize],
+            payload: vec![0; EXANIM_MAX_FRAMES as usize],
         };
         full.insert_frame_at_start();
         assert_eq!(full.frames, EXANIM_MAX_FRAMES);
         assert_eq!(full.payload.len(), EXANIM_MAX_FRAMES as usize);
 
         let mut single = ExAnimFrame {
-            kind:            ExAnimFrameKind::Line8x8,
-            dest:            0,
-            speed:           0,
-            trigger:         ExAnimTrigger::Always,
-            trigger_num:     0,
-            frames:          1,
+            kind: ExAnimFrameKind::Line8x8,
+            dest: 0,
+            speed: 0,
+            trigger: ExAnimTrigger::Always,
+            trigger_num: 0,
+            frames: 1,
             units_per_frame: 2,
-            payload:         vec![0xA0, 0xA1],
+            payload: vec![0xA0, 0xA1],
         };
         single.delete_frame_at_start();
         assert_eq!(single.frames, 1);
@@ -1209,14 +1209,14 @@ mod tests {
     #[test]
     fn rotate_gestures_move_the_palette_rotate_ring() {
         let mut ring = ExAnimFrame {
-            kind:            ExAnimFrameKind::PaletteRotate,
-            dest:            0x20,
-            speed:           1,
-            trigger:         ExAnimTrigger::Always,
-            trigger_num:     0,
-            frames:          3,
+            kind: ExAnimFrameKind::PaletteRotate,
+            dest: 0x20,
+            speed: 1,
+            trigger: ExAnimTrigger::Always,
+            trigger_num: 0,
+            frames: 3,
             units_per_frame: 3,
-            payload:         vec![0x0001, 0x0002, 0x0003],
+            payload: vec![0x0001, 0x0002, 0x0003],
         };
         ring.rotate_steps_right();
         assert_eq!(ring.payload, vec![0x0003, 0x0001, 0x0002]);
@@ -1236,14 +1236,14 @@ mod tests {
     #[test]
     fn insert_delete_round_trip_restores_payload() {
         let orig = ExAnimFrame {
-            kind:            ExAnimFrameKind::Palette,
-            dest:            0x10,
-            speed:           2,
-            trigger:         ExAnimTrigger::OnOff,
-            trigger_num:     0,
-            frames:          4,
+            kind: ExAnimFrameKind::Palette,
+            dest: 0x10,
+            speed: 2,
+            trigger: ExAnimTrigger::OnOff,
+            trigger_num: 0,
+            frames: 4,
             units_per_frame: 3,
-            payload:         (1..=12).map(|i| i * 0x111).collect(),
+            payload: (1..=12).map(|i| i * 0x111).collect(),
         };
         let mut frame = orig.clone();
         frame.insert_frame_at_start();
@@ -1344,19 +1344,18 @@ mod tests {
         let warnings = validate_animation(&anim);
         assert_eq!(warnings.len(), 2);
         assert_eq!(warnings[0].frame, 2);
-        assert!(matches!(warnings[0].kind, ExAnimWarningKind::DuplicateOneShotTrigger {
-            trigger_num: 5,
-            other_frame: 0,
-        }));
+        assert!(matches!(
+            warnings[0].kind,
+            ExAnimWarningKind::DuplicateOneShotTrigger { trigger_num: 5, other_frame: 0 }
+        ));
         assert_eq!(warnings[1].frame, 4);
-        assert!(matches!(warnings[1].kind, ExAnimWarningKind::DuplicateOneShotTrigger {
-            trigger_num: 5,
-            other_frame: 0,
-        }));
+        assert!(matches!(
+            warnings[1].kind,
+            ExAnimWarningKind::DuplicateOneShotTrigger { trigger_num: 5, other_frame: 0 }
+        ));
 
         // Distinct numbers: no warnings.
-        let clean =
-            ExAnimation { frames: vec![one_shot(0), one_shot(1), one_shot(15)], disable_original: false };
+        let clean = ExAnimation { frames: vec![one_shot(0), one_shot(1), one_shot(15)], disable_original: false };
         assert!(validate_animation(&clean).is_empty());
     }
 
@@ -1392,14 +1391,14 @@ mod tests {
         one_shot.trigger_num = 0xB;
         data.global.frames.push(one_shot);
         data.global.frames.push(ExAnimFrame {
-            kind:            ExAnimFrameKind::Palette,
-            dest:            0x08,
-            speed:           4,
-            trigger:         ExAnimTrigger::Always,
-            trigger_num:     0,
-            frames:          2,
+            kind: ExAnimFrameKind::Palette,
+            dest: 0x08,
+            speed: 4,
+            trigger: ExAnimTrigger::Always,
+            trigger_num: 0,
+            frames: 2,
             units_per_frame: 3,
-            payload:         vec![0x7FFF, 0x7FFF, 0x7FFF, 0x0000, 0x0000, 0x0000],
+            payload: vec![0x7FFF, 0x7FFF, 0x7FFF, 0x0000, 0x0000, 0x0000],
         });
         data.overworld = ExAnimation { frames: vec![sample_frame()], disable_original: false };
         data.write_to_rom(&mut rom, header_offset).unwrap();

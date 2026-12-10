@@ -38,17 +38,10 @@ use std::{
     process::{Child, Command},
 };
 
-use egui::{Context, Key, KeyboardShortcut, Modifiers, TopBottomPanel, Window};
 use crate::usertoolbar::{
-    default_search_paths,
-    parse,
-    ExternalButton,
-    KeySpec,
-    NamedKey,
-    Shortcut,
-    ToolbarButton,
-    UserToolbarConfig,
+    default_search_paths, parse, ExternalButton, KeySpec, NamedKey, Shortcut, ToolbarButton, UserToolbarConfig,
 };
+use egui::{Context, Key, KeyboardShortcut, Modifiers, Panel, Window};
 
 /// Internal `LM_…` commands smw-editor can actually perform. Any other parsed
 /// internal command renders as a disabled button — LM itself knows 317 of
@@ -185,13 +178,13 @@ fn shortcut_to_egui(s: &Shortcut) -> Option<KeyboardShortcut> {
 
 /// Runtime state for the user toolbar: parsed config plus tracked children.
 pub struct UserToolbarState {
-    pub config:        UserToolbarConfig,
+    pub config: UserToolbarConfig,
     /// Where the config was loaded from (`None` = no file found).
-    pub source:        Option<PathBuf>,
+    pub source: Option<PathBuf>,
     /// Button index → running child process.
-    running:           HashMap<usize, Child>,
+    running: HashMap<usize, Child>,
     /// Launch errors (parse errors live in `config.errors`).
-    runtime_errors:    Vec<String>,
+    runtime_errors: Vec<String>,
     error_window_open: bool,
 }
 
@@ -353,14 +346,14 @@ impl UserToolbarState {
 
     /// Render the second toolbar strip (below the main menu bar). Returns
     /// internal actions requested by clicks.
-    pub fn show_strip(&mut self, ctx: &Context, rom_path: Option<&str>, has_rom: bool) -> Vec<ToolbarAction> {
+    pub fn show_strip(&mut self, ui: &mut egui::Ui, rom_path: Option<&str>, has_rom: bool) -> Vec<ToolbarAction> {
         let mut actions = Vec::new();
         if !self.strip_visible() {
             return actions;
         }
         // Clone the button list so `activate` can take &mut self inside the closure.
         let buttons = self.config.buttons.clone();
-        TopBottomPanel::top("user_toolbar_bar").show(ctx, |ui| {
+        Panel::top("user_toolbar_bar").show(ui, |ui| {
             ui.horizontal(|ui| {
                 for (index, button) in buttons.iter().enumerate() {
                     match button {
@@ -404,7 +397,7 @@ impl UserToolbarState {
     /// over built-ins; skipped while a text field has focus.
     pub fn poll_shortcuts(&mut self, ctx: &Context, rom_path: Option<&str>, has_rom: bool) -> Vec<ToolbarAction> {
         let mut actions = Vec::new();
-        if self.source.is_none() || ctx.wants_keyboard_input() {
+        if self.source.is_none() || ctx.egui_wants_keyboard_input() {
             return actions;
         }
         let shortcuts: Vec<(usize, KeyboardShortcut)> = self

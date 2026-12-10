@@ -114,9 +114,9 @@ pub struct HScrollEntry {
     /// Value of the `$06FA00` H bit (bit 6): horizontal auto-scroll flag.
     pub h_bit: bool,
     /// `$05F000` high nibble (0-15).
-    pub hhhh:  u8,
+    pub hhhh: u8,
     /// Display label.
-    pub name:  &'static str,
+    pub name: &'static str,
 }
 
 /// Horizontal dropdown entries: plain speeds (`hhhh` 0-15, H bit clear) plus
@@ -171,22 +171,22 @@ pub const SCROLL_EXT_INITIAL: u8 = 0x20;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Layer2ScrollExt {
     /// S bit: separate horizontal/vertical settings.
-    pub separate:         bool,
+    pub separate: bool,
     /// H bit: horizontal auto-scroll flag (see `HSCROLL_ENTRIES`).
-    pub h_auto:           bool,
+    pub h_auto: bool,
     /// C bit: auto-set the number of screens in the level.
     pub auto_set_screens: bool,
     /// Vertical scroll setting (0-31), meaningful when `separate`.
-    pub vscroll:          u8,
+    pub vscroll: u8,
 }
 
 impl Layer2ScrollExt {
     pub fn decode(byte: u8) -> Self {
         Self {
-            separate:         (byte & 0x80) != 0,
-            h_auto:           (byte & 0x40) != 0,
+            separate: (byte & 0x80) != 0,
+            h_auto: (byte & 0x40) != 0,
             auto_set_screens: (byte & 0x20) != 0,
-            vscroll:          byte & 0x1F,
+            vscroll: byte & 0x1F,
         }
     }
 
@@ -227,12 +227,7 @@ mod tests {
 
     #[test]
     fn scroll_ext_round_trip() {
-        let ext = Layer2ScrollExt {
-            separate:         true,
-            h_auto:           true,
-            auto_set_screens: true,
-            vscroll:          21,
-        };
+        let ext = Layer2ScrollExt { separate: true, h_auto: true, auto_set_screens: true, vscroll: 21 };
         let byte = ext.encode();
         assert_eq!(byte, 0x80 | 0x40 | 0x20 | 21);
         assert_eq!(Layer2ScrollExt::decode(byte), ext);

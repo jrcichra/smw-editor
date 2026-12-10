@@ -629,13 +629,13 @@ fn encode_fragment(text: &str, use_multichar: bool) -> Vec<u8> {
 /// The encoded pool + tables + `LevelNames` entries, ready to write.
 pub struct EncodedNames {
     /// Pool bytes (fragments concatenated).
-    pub pool:    Vec<u8>,
+    pub pool: Vec<u8>,
     /// T1 offsets (pool-relative).
-    pub t1:      Vec<u16>,
+    pub t1: Vec<u16>,
     /// T2 offsets (pool-relative).
-    pub t2:      Vec<u16>,
+    pub t2: Vec<u16>,
     /// T3 offsets (pool-relative).
-    pub t3:      Vec<u16>,
+    pub t3: Vec<u16>,
     /// `LevelNames` entries (93 × u16).
     pub entries: Vec<u16>,
 }

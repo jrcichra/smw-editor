@@ -10,26 +10,26 @@ const SCREEN_WIDTH: u32 = 16;
 
 #[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
 pub(in crate::ui::editor_prototypes) struct EditableObject {
-    pub x:           u32,
-    pub y:           u32,
-    pub id:          u8,
-    pub settings:    u8,
+    pub x: u32,
+    pub y: u32,
+    pub id: u8,
+    pub settings: u8,
     pub is_extended: bool,
     pub extended_id: u8,
 }
 
 #[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
 pub(in crate::ui::editor_prototypes) struct EditableExit {
-    pub screen:    u8,
-    pub midway:    bool,
+    pub screen: u8,
+    pub midway: bool,
     pub secondary: bool,
-    pub id:        u16,
+    pub id: u16,
 }
 
 #[derive(Clone, Debug, Default)]
 pub(in crate::ui::editor_prototypes) struct EditableObjectLayer {
     pub objects: Vec<EditableObject>,
-    pub exits:   Vec<EditableExit>,
+    pub exits: Vec<EditableExit>,
 }
 
 impl EditableObject {
@@ -48,10 +48,10 @@ impl EditableObject {
         let abs_y = local_y + if vertical_level { current_screen * SCREEN_WIDTH } else { 0 };
 
         Some(EditableObject {
-            x:           abs_x,
-            y:           abs_y,
-            id:          object.standard_object_number(),
-            settings:    object.settings(),
+            x: abs_x,
+            y: abs_y,
+            id: object.standard_object_number(),
+            settings: object.settings(),
             is_extended: object.is_extended(),
             extended_id: object.settings(),
         })
@@ -81,10 +81,10 @@ impl EditableObject {
 impl EditableExit {
     pub fn from_raw(object: Object) -> Option<Self> {
         object.is_exit().then(|| EditableExit {
-            screen:    object.screen_number(),
-            midway:    object.is_midway(),
+            screen: object.screen_number(),
+            midway: object.is_midway(),
             secondary: object.is_secondary_exit(),
-            id:        object.exit_id(),
+            id: object.exit_id(),
         })
     }
 
@@ -307,34 +307,13 @@ mod tests {
     fn stream_bytes_for_index_matches_serialized_stream() {
         let layer = EditableObjectLayer {
             objects: vec![
-                EditableObject {
-                    x:           0,
-                    y:           0,
-                    id:          0x12,
-                    settings:    0x34,
-                    is_extended: false,
-                    extended_id: 0,
-                },
-                EditableObject {
-                    x:           17,
-                    y:           5,
-                    id:          0x2F,
-                    settings:    0x56,
-                    is_extended: false,
-                    extended_id: 0,
-                },
+                EditableObject { x: 0, y: 0, id: 0x12, settings: 0x34, is_extended: false, extended_id: 0 },
+                EditableObject { x: 17, y: 5, id: 0x2F, settings: 0x56, is_extended: false, extended_id: 0 },
                 // Extended entry back on screen 0: the serialized stream
                 // inserts a screen jump before it.
-                EditableObject {
-                    x:           3,
-                    y:           2,
-                    id:          0,
-                    settings:    0,
-                    is_extended: true,
-                    extended_id: 0x7F,
-                },
+                EditableObject { x: 3, y: 2, id: 0, settings: 0, is_extended: true, extended_id: 0x7F },
             ],
-            exits:   vec![],
+            exits: vec![],
         };
         // Per-entry stream bytes include the new-screen flag exactly as the
         // serializer lays them out.
@@ -344,33 +323,20 @@ mod tests {
         assert_eq!(layer.stream_bytes_for_index(3, false), None);
         // And they sit at the same positions in the full serialized stream
         // (modulo the screen-jump entry before the extended object).
-        assert_eq!(layer.serialize_layer1_bytes(false).unwrap(), vec![
-            0x20, 0x20, 0x34, 0xC5, 0xF1, 0x56, 0x00, 0x00, 0x01, 0x02, 0x03, 0x7F, 0xFF
-        ]);
+        assert_eq!(
+            layer.serialize_layer1_bytes(false).unwrap(),
+            vec![0x20, 0x20, 0x34, 0xC5, 0xF1, 0x56, 0x00, 0x00, 0x01, 0x02, 0x03, 0x7F, 0xFF]
+        );
     }
 
     #[test]
     fn serializes_horizontal_objects_and_exits() {
         let layer = EditableObjectLayer {
             objects: vec![
-                EditableObject {
-                    x:           0,
-                    y:           0,
-                    id:          0x12,
-                    settings:    0x34,
-                    is_extended: false,
-                    extended_id: 0,
-                },
-                EditableObject {
-                    x:           17,
-                    y:           5,
-                    id:          0x2F,
-                    settings:    0x56,
-                    is_extended: false,
-                    extended_id: 0,
-                },
+                EditableObject { x: 0, y: 0, id: 0x12, settings: 0x34, is_extended: false, extended_id: 0 },
+                EditableObject { x: 17, y: 5, id: 0x2F, settings: 0x56, is_extended: false, extended_id: 0 },
             ],
-            exits:   vec![EditableExit { screen: 3, midway: false, secondary: false, id: 0x0123 }],
+            exits: vec![EditableExit { screen: 3, midway: false, secondary: false, id: 0x0123 }],
         };
 
         let bytes = layer.serialize_layer1_bytes(false).unwrap();
@@ -382,24 +348,10 @@ mod tests {
     fn serializes_vertical_objects_with_screen_jump() {
         let layer = EditableObjectLayer {
             objects: vec![
-                EditableObject {
-                    x:           7,
-                    y:           18,
-                    id:          0x11,
-                    settings:    0xAA,
-                    is_extended: false,
-                    extended_id: 0,
-                },
-                EditableObject {
-                    x:           9,
-                    y:           64,
-                    id:          0x22,
-                    settings:    0xBB,
-                    is_extended: false,
-                    extended_id: 0,
-                },
+                EditableObject { x: 7, y: 18, id: 0x11, settings: 0xAA, is_extended: false, extended_id: 0 },
+                EditableObject { x: 9, y: 64, id: 0x22, settings: 0xBB, is_extended: false, extended_id: 0 },
             ],
-            exits:   vec![],
+            exits: vec![],
         };
 
         let bytes = layer.serialize_layer1_bytes(true).unwrap();
@@ -419,16 +371,16 @@ mod tests {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(in crate::ui::editor_prototypes) struct EditableDm16Object {
     /// Absolute level tile coords of the object's top-left corner.
-    pub x:         u32,
-    pub y:         u32,
+    pub x: u32,
+    pub y: u32,
     /// Current object size in tiles; the pattern repeats to fill it.
-    pub w:         u32,
-    pub h:         u32,
+    pub w: u32,
+    pub h: u32,
     /// Stored pattern dimensions in tiles.
-    pub pw:        u32,
-    pub ph:        u32,
+    pub pw: u32,
+    pub ph: u32,
     /// Row-major Map16 block IDs (`pw * ph` entries).
-    pub tiles:     Vec<u16>,
+    pub tiles: Vec<u16>,
     /// Optional conditional flag: `(ram_addr, bit)` — bit 0..=7, 8 = nonzero.
     /// Inert metadata on a stock ROM (see `direct_map16` docs).
     pub condition: Option<(u16, u8)>,
@@ -437,26 +389,26 @@ pub(in crate::ui::editor_prototypes) struct EditableDm16Object {
 impl EditableDm16Object {
     pub fn from_rom_obj(o: &direct_map16::DirectMap16Object) -> Self {
         EditableDm16Object {
-            x:         o.x,
-            y:         o.y,
-            w:         o.w,
-            h:         o.h,
-            pw:        o.pw,
-            ph:        o.ph,
-            tiles:     o.tiles.clone(),
+            x: o.x,
+            y: o.y,
+            w: o.w,
+            h: o.h,
+            pw: o.pw,
+            ph: o.ph,
+            tiles: o.tiles.clone(),
             condition: o.condition.map(|c| (c.ram_addr, c.bit)),
         }
     }
 
     pub fn to_rom_obj(&self) -> direct_map16::DirectMap16Object {
         direct_map16::DirectMap16Object {
-            x:         self.x,
-            y:         self.y,
-            w:         self.w,
-            h:         self.h,
-            pw:        self.pw,
-            ph:        self.ph,
-            tiles:     self.tiles.clone(),
+            x: self.x,
+            y: self.y,
+            w: self.w,
+            h: self.h,
+            pw: self.pw,
+            ph: self.ph,
+            tiles: self.tiles.clone(),
             condition: self.condition.map(|(ram_addr, bit)| direct_map16::DirectMap16Condition { ram_addr, bit }),
         }
     }
@@ -603,25 +555,16 @@ mod dm16_tests {
         let layer = EditableDirectMap16 {
             objects: vec![
                 super::EditableDm16Object {
-                    x:         10,
-                    y:         20,
-                    w:         4,
-                    h:         3,
-                    pw:        2,
-                    ph:        2,
-                    tiles:     vec![0x25, 0x26, 0x2B, 0x2C],
+                    x: 10,
+                    y: 20,
+                    w: 4,
+                    h: 3,
+                    pw: 2,
+                    ph: 2,
+                    tiles: vec![0x25, 0x26, 0x2B, 0x2C],
                     condition: Some((0x14AF, 0)),
                 },
-                super::EditableDm16Object {
-                    x:         0,
-                    y:         0,
-                    w:         1,
-                    h:         1,
-                    pw:        1,
-                    ph:        1,
-                    tiles:     vec![0x130],
-                    condition: None,
-                },
+                super::EditableDm16Object { x: 0, y: 0, w: 1, h: 1, pw: 1, ph: 1, tiles: vec![0x130], condition: None },
             ],
         };
         let bytes = layer.to_bytes();

@@ -9,31 +9,33 @@ pub trait Undo: Clone {
     fn size_bytes(&self) -> usize;
 }
 
+/// Most undo steps kept per editable document. Older steps are dropped from the
+/// front so a long editing session cannot grow the stack without bound.
+const MAX_UNDO_STEPS: usize = 200;
+
 #[derive(Debug)]
 pub struct UndoableData<Data: Undo> {
-    data:            Data,
-    stack:           UndoStack,
-    max_size_so_far: usize,
+    data: Data,
+    stack: UndoStack,
 }
 
 #[derive(Debug, Default)]
 pub struct UndoStack {
-    step_stack:  Vec<UndoStep>,
+    step_stack: Vec<UndoStep>,
     step_number: usize,
 }
 
 #[derive(Debug, Default)]
 pub struct UndoStep {
     compressed_delta: Vec<u8>,
-    delta_size:       usize,
-    old_size:         usize,
-    new_size:         usize,
+    delta_size: usize,
+    old_size: usize,
+    new_size: usize,
 }
 
 impl<Data: Undo> UndoableData<Data> {
     pub fn new(data: Data) -> Self {
-        let max_size_so_far = data.size_bytes();
-        Self { data, stack: UndoStack::default(), max_size_so_far }
+        Self { data, stack: UndoStack::default() }
     }
 
     pub fn write<F, R>(&mut self, writer: F) -> R
@@ -44,7 +46,6 @@ impl<Data: Undo> UndoableData<Data> {
         let result = writer(&mut self.data);
         let step = UndoStep::delta(&old_data.to_bytes(), &self.data.to_bytes());
         self.stack.push(step);
-        self.max_size_so_far = self.max_size_so_far.max(self.data.size_bytes());
         result
     }
 
@@ -75,7 +76,6 @@ impl<Data: Undo> UndoableData<Data> {
         }
         let step = UndoStep::delta(&before_bytes, &after_bytes);
         self.stack.push(step);
-        self.max_size_so_far = self.max_size_so_far.max(self.data.size_bytes());
     }
 
     pub fn can_undo(&self) -> bool {
@@ -113,6 +113,13 @@ impl<Data: Undo> UndoableData<Data> {
 impl UndoStack {
     pub fn push(&mut self, step: UndoStep) {
         self.step_stack.truncate(self.step_number);
+        // Drop the oldest steps once the cap is reached, keeping the current
+        // position anchored to the edit the user is actually on.
+        if self.step_stack.len() >= MAX_UNDO_STEPS {
+            let dropped = self.step_stack.len() + 1 - MAX_UNDO_STEPS;
+            self.step_stack.drain(..dropped);
+            self.step_number = self.step_number.saturating_sub(dropped);
+        }
         self.step_number += 1;
         self.step_stack.push(step);
     }
@@ -159,5 +166,52 @@ impl UndoStep {
             }
         }
         to
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Clone, Debug, PartialEq)]
+    struct Bag(Vec<u8>);
+
+    impl Undo for Bag {
+        fn from_bytes(bytes: Vec<u8>) -> Self {
+            Bag(bytes)
+        }
+        fn to_bytes(&self) -> Vec<u8> {
+            self.0.clone()
+        }
+        fn size_bytes(&self) -> usize {
+            self.0.len()
+        }
+    }
+
+    /// Undo must restore the exact pre-edit bytes, including a tail that is
+    /// longer than the post-edit bytes.
+    #[test]
+    fn undo_after_shrinking_edit_restores_the_tail() {
+        let mut u = UndoableData::new(Bag(vec![1, 2, 3, 4, 5, 6, 7, 8]));
+        u.write(|d| d.0.truncate(4));
+        assert_eq!(u.read(|d| d.0.clone()), vec![1, 2, 3, 4]);
+        u.undo();
+        assert_eq!(u.read(|d| d.0.clone()), vec![1, 2, 3, 4, 5, 6, 7, 8]);
+    }
+
+    /// The stack is capped, and dropping old steps keeps redo anchored to the
+    /// edit the user is actually on.
+    #[test]
+    fn stack_is_capped_and_stays_consistent() {
+        let mut u = UndoableData::new(Bag(vec![0u8; 8]));
+        for i in 0..(MAX_UNDO_STEPS + 50) {
+            u.write(|d| d.0[0] = i as u8);
+        }
+        assert_eq!(u.stack.step_stack.len(), MAX_UNDO_STEPS);
+        assert_eq!(u.stack.step_number, MAX_UNDO_STEPS);
+        assert!(u.can_undo());
+        assert!(!u.can_redo());
+        u.undo();
+        assert_eq!(u.read(|d| d.0[0]), (MAX_UNDO_STEPS + 48) as u8);
     }
 }

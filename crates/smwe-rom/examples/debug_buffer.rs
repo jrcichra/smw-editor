@@ -6,7 +6,7 @@ fn lorom_pc(snes: u32) -> usize {
 
 fn main() {
     let raw = std::fs::read("/home/justin/git/smw-editor/smw.smc").unwrap();
-    let rom = if raw.len() % 0x400 == 0x200 { &raw[0x200..] } else { &raw[..] };
+    let rom = &raw[smwe_rom::rom_expansion::smc_header_offset(&raw)..];
 
     let tile_pc = lorom_pc(0x04A533);
     let attr_pc = lorom_pc(0x04C02B);

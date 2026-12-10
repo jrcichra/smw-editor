@@ -206,10 +206,10 @@ impl UiLevelEditor {
         let pixels: Option<[u8; 64]> =
             self.tile_editor_tiles(file_num).get(sel).and_then(|t| t.color_indices.as_ref().try_into().ok());
         let Some(pixels) = pixels else { return false };
-        crate::ui::clipboard::copy_payload(ctx, &crate::ui::clipboard::ClipboardPayload::Tile8x8 {
-            file: file_num as u8,
-            pixels,
-        });
+        crate::ui::clipboard::copy_payload(
+            ctx,
+            &crate::ui::clipboard::ClipboardPayload::Tile8x8 { file: file_num as u8, pixels },
+        );
         self.mwl_status = Some(format!("Copied 8x8 tile {sel:#04X} (GFX file {file_num:02X}) to clipboard"));
         true
     }
@@ -388,7 +388,7 @@ impl UiLevelEditor {
                 let palette = cgram_palette_row(&self.cpu.mem.cgram, self.tile_editor_palette);
                 let tiles = self.tile_editor_tiles(file_num);
                 let mut img =
-                    egui::ColorImage::new([GRID_COLS * 8 * GRID_SCALE, rows * 8 * GRID_SCALE], Color32::TRANSPARENT);
+                    egui::ColorImage::filled([GRID_COLS * 8 * GRID_SCALE, rows * 8 * GRID_SCALE], Color32::TRANSPARENT);
                 let mut px = [0u8; 8 * 8 * 4];
                 for (i, tile) in tiles.iter().enumerate() {
                     tile_rgba8(tile, &palette, false, &mut px);

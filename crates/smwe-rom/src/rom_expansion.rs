@@ -44,7 +44,7 @@ const CHECKSUM_OFFSET: usize = HEADER_BASE + 0x1E; // 0x7FDE
 
 #[derive(Debug, Error)]
 pub enum ExpansionError {
-    #[error("ROM is {0:#x} bytes; only LoROM images of 512 KB, 1 MB, or 2 MB can be expanded")]
+    #[error("ROM is {0:#x} bytes; only LoROM images of 512 KB, 1 MB, 2 MB or 3 MB can be expanded")]
     UnsupportedSize(usize),
     #[error("target size {0:#x} is not a supported LoROM expansion size (1 MB, 2 MB, 4 MB)")]
     UnsupportedTarget(usize),
@@ -104,7 +104,9 @@ pub fn rewrite_checksum(bytes: &mut [u8]) {
 /// sanity check, so a corrupt result fails here instead of downstream.
 pub fn expand_rom(rom: &Rom, target_size: usize) -> Result<Rom, ExpansionError> {
     let current = rom.bytes().len();
-    if !matches!(current, 0x8_0000 | 0x10_0000 | 0x20_0000) {
+    // 0x30_0000 is the vanilla SMW image (24 Mbit) — the size this editor exists
+    // for — so it has to be expandable like the smaller LoROM sizes.
+    if !matches!(current, 0x8_0000 | 0x10_0000 | 0x20_0000 | 0x30_0000) {
         return Err(ExpansionError::UnsupportedSize(current));
     }
     if !EXPANSION_TARGETS.contains(&target_size) {
@@ -132,10 +134,23 @@ pub fn expand_rom(rom: &Rom, target_size: usize) -> Result<Rom, ExpansionError> 
     Ok(expanded)
 }
 
+/// Does a raw file carry a 0x200-byte SMC copier header? Same heuristic as
+/// [`Rom::new`]: a headerless LoROM image is a whole number of 1 KB pages, so a
+/// file exactly one page longer than that has a header.
+pub fn has_smc_header(file_bytes: &[u8]) -> bool {
+    file_bytes.len() % 0x400 == SMC_HEADER_SIZE
+}
+
+/// File offset of the headerless image: `0x200` when the file carries an SMC
+/// header, `0` otherwise.
+pub fn smc_header_offset(file_bytes: &[u8]) -> usize {
+    usize::from(has_smc_header(file_bytes)) * SMC_HEADER_SIZE
+}
+
 /// Split raw file bytes into the SMC header (if present) and the headerless
 /// image, mirroring [`Rom::new`]'s detection.
 pub fn split_smc_header(file_bytes: &[u8]) -> (Option<&[u8]>, &[u8]) {
-    if file_bytes.len() % 0x400 == SMC_HEADER_SIZE {
+    if has_smc_header(file_bytes) {
         (Some(&file_bytes[..SMC_HEADER_SIZE]), &file_bytes[SMC_HEADER_SIZE..])
     } else {
         (None, file_bytes)
@@ -208,12 +223,29 @@ mod tests {
         assert_eq!(expansion_targets(0x40_0000), Vec::<usize>::new());
     }
 
+    /// Vanilla SMW is 24 Mbit = 3 MB and the dialog offers 4 MB for it, so the
+    /// expander has to accept that source size instead of refusing it.
+    #[test]
+    fn expands_vanilla_3m_smw_to_4m() {
+        let rom = synthetic_rom(0x30_0000, 0x0B);
+        assert_eq!(expansion_targets(0x30_0000), vec![0x40_0000]);
+        let expanded = expand_rom(&rom, 0x40_0000).expect("3 MB SMW must expand to 4 MB");
+        let bytes = expanded.bytes();
+        assert_eq!(bytes.len(), 0x40_0000);
+        assert!(bytes[0x30_0000..].iter().all(|&b| b == 0xFF), "new space must be $FF fill");
+        assert_eq!(bytes[ROM_SIZE_OFFSET], 0x0C);
+        let stored_cpl = u16::from_le_bytes([bytes[COMPLEMENT_OFFSET], bytes[COMPLEMENT_OFFSET + 1]]);
+        let stored_csm = u16::from_le_bytes([bytes[CHECKSUM_OFFSET], bytes[CHECKSUM_OFFSET + 1]]);
+        assert_eq!(stored_cpl ^ stored_csm, 0xFFFF);
+        assert_eq!(compute_checksum(bytes), stored_csm);
+    }
+
     #[test]
     fn rejects_bad_inputs() {
         let rom = synthetic_rom(0x8_0000, 0x09);
         // Not a valid target at all.
         assert!(matches!(expand_rom(&rom, 0x8_0000), Err(ExpansionError::UnsupportedTarget(_))));
-        assert!(matches!(expand_rom(&rom, 0x30_0000), Err(ExpansionError::UnsupportedTarget(_))));
+        assert!(matches!(expand_rom(&rom, 0x28_0000), Err(ExpansionError::UnsupportedTarget(_))));
         // Valid target, but not larger than the current image.
         let two_mb = synthetic_rom(0x20_0000, 0x0B);
         assert!(matches!(expand_rom(&two_mb, 0x10_0000), Err(ExpansionError::TargetNotLarger(_, _))));
@@ -234,6 +266,23 @@ mod tests {
         // first 0xFF run at/after the old end of the image.
         let pc = find_free_space(expanded.bytes(), 0x8000, 0x8_0000, 0).unwrap();
         assert_eq!(pc, 0x8_0000);
+    }
+
+    /// The helpers replaced an inline `len % 0x400 == 0x200` in 28 call sites.
+    /// They must be algebraically identical to what they replaced, for every
+    /// length a ROM file can plausibly have.
+    #[test]
+    fn smc_helpers_match_the_inline_expression_they_replaced() {
+        for len in [
+            0usize, 1, 0x1FF, 0x200, 0x201, 0x3FF, 0x400, 0x401, 0x8000, 0x80200, 0x200000, 0x200200, 0x300000,
+            0x300200,
+        ] {
+            let bytes = vec![0u8; len];
+            let inline_offset = if len % 0x400 == 0x200 { 0x200 } else { 0 };
+            let inline_has = len % 0x400 == 0x200;
+            assert_eq!(smc_header_offset(&bytes), inline_offset, "offset differs at len {len:#X}");
+            assert_eq!(has_smc_header(&bytes), inline_has, "has-header differs at len {len:#X}");
+        }
     }
 
     #[test]

@@ -150,7 +150,7 @@ pub enum ExGfxError {
 pub struct ExGfxFile {
     pub index: u16,
     pub tiles: Vec<Tile>,
-    raw:       Vec<u8>,
+    raw: Vec<u8>,
 }
 
 impl ExGfxFile {

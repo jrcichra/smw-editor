@@ -1,9 +1,6 @@
 use egui::Vec2;
 use glow::*;
-use smwe_emu::{
-    emu::SpriteOamTile,
-    Cpu,
-};
+use smwe_emu::{emu::SpriteOamTile, Cpu};
 use smwe_render::{
     gfx_buffers::GfxBuffers,
     tile_renderer::{Tile, TileRenderer, TileUniforms},
@@ -13,12 +10,12 @@ use super::sprite_layer::EditableSprite;
 
 #[derive(Debug)]
 pub(super) struct LevelRenderer {
-    layer1:   TileRenderer,
-    layer2:   TileRenderer,
-    sprites:  TileRenderer,
+    layer1: TileRenderer,
+    layer2: TileRenderer,
+    sprites: TileRenderer,
     gfx_bufs: GfxBuffers,
 
-    offset:    Vec2,
+    offset: Vec2,
     destroyed: bool,
 }
 

@@ -29,8 +29,8 @@ enum ExitScanMsg {
 }
 
 struct RunningScan {
-    rx:      Receiver<ExitScanMsg>,
-    cancel:  Arc<AtomicBool>,
+    rx: Receiver<ExitScanMsg>,
+    cancel: Arc<AtomicBool>,
     scanned: u32,
 }
 

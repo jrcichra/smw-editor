@@ -23,8 +23,8 @@ use super::{object_layer::EditableDm16Object, UiLevelEditor};
 /// A Map16 pattern armed for canvas placement (from the Add Objects window).
 #[derive(Clone, Debug)]
 pub struct Dm16Placement {
-    pub pw:    u32,
-    pub ph:    u32,
+    pub pw: u32,
+    pub ph: u32,
     pub tiles: Vec<u16>,
 }
 
@@ -423,7 +423,7 @@ impl UiLevelEditor {
             |ui| {
                 ui.label("Drag a rectangular Map16 pattern, then arm placement and click the level.");
                 let tex = self.tile_picker.texture(ui.ctx());
-                let tex_size = tex.size();
+                let tex_size = tex.resolution();
                 let max_w = ui.available_width().min(300.0);
                 let display_w = max_w.min(tex_size[0] as f32 * 1.5);
                 let display_h = display_w * (tex_size[1] as f32 / tex_size[0] as f32);

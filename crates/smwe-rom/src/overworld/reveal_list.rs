@@ -37,7 +37,7 @@ pub struct RevealTileList {
     /// "Before" tile IDs, len [`REVEAL_COUNT`], parallel to [`Self::after`].
     pub before: Vec<u8>,
     /// "After" tile IDs, len [`REVEAL_COUNT`], parallel to [`Self::before`].
-    pub after:  Vec<u8>,
+    pub after: Vec<u8>,
 }
 
 impl RevealTileList {
@@ -53,7 +53,7 @@ impl RevealTileList {
         };
         Ok(Self {
             before: read(REVEAL_BEFORE_SNES, "reveal-before list")?,
-            after:  read(REVEAL_AFTER_SNES, "reveal-after list")?,
+            after: read(REVEAL_AFTER_SNES, "reveal-after list")?,
         })
     }
 

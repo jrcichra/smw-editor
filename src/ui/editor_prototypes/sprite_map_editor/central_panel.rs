@@ -116,24 +116,26 @@ impl UiSpriteMapEditor {
     }
 
     pub(super) fn editing_area(&mut self, ui: &mut Ui) {
-        ScrollArea::both()
-            .drag_to_scroll(false)
-            .min_scrolled_height(ui.available_height())
-            .min_scrolled_width(ui.available_width())
-            .show(ui, |ui| {
+        // egui 0.38 dropped ScrollArea::drag_to_scroll. Its default
+        // DragScroll::OnTouch already means a mouse drag does not scroll, which
+        // is what `.drag_to_scroll(false)` asked for on desktop.
+        ScrollArea::both().min_scrolled_height(ui.available_height()).min_scrolled_width(ui.available_width()).show(
+            ui,
+            |ui| {
                 let editing_area_rect = ui.available_rect_before_wrap();
                 let canvas_rect = Rect::from_center_size(editing_area_rect.center(), self.canvas_size().0);
                 let max_rect = editing_area_rect.union(canvas_rect);
                 let margin = Margin {
-                    left:   (canvas_rect.min.x - max_rect.min.x).round().clamp(i8::MIN as f32, i8::MAX as f32) as i8,
-                    right:  (max_rect.max.x - canvas_rect.max.x).round().clamp(i8::MIN as f32, i8::MAX as f32) as i8,
-                    top:    (canvas_rect.min.y - max_rect.min.y).round().clamp(i8::MIN as f32, i8::MAX as f32) as i8,
+                    left: (canvas_rect.min.x - max_rect.min.x).round().clamp(i8::MIN as f32, i8::MAX as f32) as i8,
+                    right: (max_rect.max.x - canvas_rect.max.x).round().clamp(i8::MIN as f32, i8::MAX as f32) as i8,
+                    top: (canvas_rect.min.y - max_rect.min.y).round().clamp(i8::MIN as f32, i8::MAX as f32) as i8,
                     bottom: (max_rect.max.y - canvas_rect.max.y).round().clamp(i8::MIN as f32, i8::MAX as f32) as i8,
                 };
                 Frame::canvas(ui.style()).inner_margin(Margin::same(0)).outer_margin(margin).show(ui, |ui| {
                     self.canvas(ui);
                 });
-            });
+            },
+        );
     }
 
     pub(super) fn canvas(&mut self, ui: &mut Ui) {
@@ -141,7 +143,7 @@ impl UiSpriteMapEditor {
 
         // Tiles
         ui.painter().add(PaintCallback {
-            rect:     canvas_rect,
+            rect: canvas_rect,
             callback: {
                 let sprite_renderer = Arc::clone(&self.sprite_renderer);
                 let gfx_bufs = self.gfx_bufs;

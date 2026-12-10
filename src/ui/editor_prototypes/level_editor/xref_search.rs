@@ -59,11 +59,11 @@ impl XrefQueryKind {
 /// from the already-parsed levels the first time the window opens.
 #[derive(Default)]
 pub(super) struct XrefSearchState {
-    index:      Option<XrefIndex>,
+    index: Option<XrefIndex>,
     query_kind: XrefQueryKind,
     query_text: String,
-    results:    Option<Vec<u16>>,
-    error:      Option<String>,
+    results: Option<Vec<u16>>,
+    error: Option<String>,
 }
 
 // -------------------------------------------------------------------------------------------------

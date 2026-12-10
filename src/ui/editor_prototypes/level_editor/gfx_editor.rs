@@ -260,14 +260,24 @@ mod real_rom_tests {
         let img = tiles_to_image(&file.tiles, file.tile_format).expect("nonempty file");
         let round_tripped_tiles = image_to_tiles(&img, file.tile_format).expect("valid image");
 
+        // A PNG is a rectangular grid, so `tiles_to_image` pads the last row up
+        // to GFX_IMAGE_COLS and the import reads every cell back. The file's own
+        // tiles must therefore survive exactly, and anything past them is blank
+        // padding — see `tiles_to_image_and_back_round_trips_4bpp`, which pins
+        // the same padding. Asserting byte-identical output can only ever pass
+        // for a file whose tile count is already a multiple of GFX_IMAGE_COLS.
+        let expected_tiles = file.tiles.len().div_ceil(GFX_IMAGE_COLS) * GFX_IMAGE_COLS;
+        assert_eq!(round_tripped_tiles.len(), expected_tiles);
+
         let original_raw = file.to_raw_bytes();
         let round_tripped_raw =
             smwe_rom::graphics::gfx_file::GfxFile { tile_format: file.tile_format, tiles: round_tripped_tiles }
                 .to_raw_bytes();
-        assert_eq!(round_tripped_raw, original_raw);
+        assert_eq!(&round_tripped_raw[..original_raw.len()], original_raw, "the file's own tiles changed");
+        assert_eq!(round_tripped_raw.len(), expected_tiles * original_raw.len() / file.tiles.len());
 
         let compressed = lc_lz2::compress(&round_tripped_raw);
         let decompressed = lc_lz2::decompress(&compressed, false).unwrap();
-        assert_eq!(decompressed, original_raw);
+        assert_eq!(decompressed, round_tripped_raw);
     }
 }

@@ -25,23 +25,8 @@ use std::{
 };
 
 use egui::{
-    vec2,
-    CentralPanel,
-    Color32,
-    CornerRadius,
-    Frame,
-    Key,
-    PaintCallback,
-    Pos2,
-    Rect,
-    Sense,
-    SidePanel,
-    Stroke,
-    StrokeKind,
-    TopBottomPanel,
-    Ui,
-    Vec2,
-    WidgetText,
+    vec2, CentralPanel, Color32, CornerRadius, Frame, Key, PaintCallback, Panel, Pos2, Rect, Sense, Stroke, StrokeKind,
+    Ui, Vec2, WidgetText,
 };
 use egui_glow::CallbackFn;
 use smwe_emu::{emu::CheckedMem, rom::Rom as EmuRom, Cpu};
@@ -52,15 +37,8 @@ use smwe_render::{
 use smwe_rom::{
     compression::lc_rle2,
     overworld::{
-        secret_exits as ow_secret_exits,
-        sprites as ow_sprites,
-        write_overworld_l2_stream,
-        L2EventEntry,
-        L2EventKind,
-        OWL1_TILE_DATA_SIZE,
-        OWL1_TILE_DATA_SNES,
-        OW_EVENT_COUNT,
-        SUBMAP_NAMES,
+        secret_exits as ow_secret_exits, sprites as ow_sprites, write_overworld_l2_stream, L2EventEntry, L2EventKind,
+        OWL1_TILE_DATA_SIZE, OWL1_TILE_DATA_SNES, OW_EVENT_COUNT, SUBMAP_NAMES,
     },
     snes_utils::addr::{AddrPc, AddrSnes},
     SmwRom,
@@ -133,18 +111,18 @@ fn l1_vram_addr_for_map16(submap: u8, map16_x: u32, map16_y: u32) -> usize {
 
 #[derive(Debug)]
 struct OverworldRenderer {
-    layer1:    TileRenderer,
-    layer2:    TileRenderer,
-    gfx_bufs:  GfxBuffers,
+    layer1: TileRenderer,
+    layer2: TileRenderer,
+    gfx_bufs: GfxBuffers,
     destroyed: bool,
 }
 
 impl OverworldRenderer {
     fn new(gl: &glow::Context) -> Self {
         Self {
-            layer1:    TileRenderer::new(gl),
-            layer2:    TileRenderer::new(gl),
-            gfx_bufs:  GfxBuffers::new(gl),
+            layer1: TileRenderer::new(gl),
+            layer2: TileRenderer::new(gl),
+            gfx_bufs: GfxBuffers::new(gl),
             destroyed: false,
         }
     }
@@ -209,10 +187,10 @@ impl OverworldRenderer {
 /// correctly; everything after it is length-prefixed.
 #[derive(Clone)]
 pub(super) struct OverworldEditState {
-    pub layer1_tiles:         Vec<u8>,
-    pub layer2_words:         Vec<u16>,
-    pub vanilla_sprites:      smwe_rom::overworld::sprites::VanillaOwSprites,
-    pub custom_sprites:       smwe_rom::overworld::sprites::CustomSpriteTable,
+    pub layer1_tiles: Vec<u8>,
+    pub layer2_words: Vec<u16>,
+    pub vanilla_sprites: smwe_rom::overworld::sprites::VanillaOwSprites,
+    pub custom_sprites: smwe_rom::overworld::sprites::CustomSpriteTable,
     /// The ROM's custom-sprite pointer aimed at a table smw-editor did not
     /// author (e.g. LM's). Custom sprites then can't be saved safely.
     pub foreign_custom_table: bool,
@@ -225,23 +203,23 @@ pub(super) struct OverworldEditState {
     /// corrupt extra bytes across undo/redo. Changing the size table (via
     /// the size-table dialog) recomputes the counts and resizes every
     /// sprite's extra bytes to match, as one undo step.
-    pub custom_extra_counts:  [u8; 128],
+    pub custom_extra_counts: [u8; 128],
     /// The ROM's custom overworld sprite record-size table (LM v3.51+),
     /// `None` when the ROM has none. Edited via the size-table dialog;
     /// created on save when the user applies sizes to a ROM without one.
-    pub sprite_size_table:    Option<ow_sprites::SpriteSizeTable>,
+    pub sprite_size_table: Option<ow_sprites::SpriteSizeTable>,
     /// LM v3.00 Secret Exit 2/3 direction-to-enable settings (editor-owned
     /// `SMWSEXIT` RATS block; see `smwe_rom::overworld::secret_exits`).
-    pub secret_exits:         smwe_rom::overworld::secret_exits::SecretExitSettings,
+    pub secret_exits: smwe_rom::overworld::secret_exits::SecretExitSettings,
     /// The 22 before/after reveal-tile pairs (`$04DA1D`/`$04DA33`, LM v2.30
     /// "Edit Reveal Tile List"). Undoable like everything else in this state.
-    pub reveal_list:          smwe_rom::overworld::reveal_list::RevealTileList,
+    pub reveal_list: smwe_rom::overworld::reveal_list::RevealTileList,
     /// Mario's and Luigi's overworld starting positions (`$009EF0`, LM
     /// v1.60/v1.90). Undoable like everything else in this state.
-    pub start_positions:      smwe_rom::overworld::start_positions::OverworldStartPositions,
+    pub start_positions: smwe_rom::overworld::start_positions::OverworldStartPositions,
     /// Per-submap overworld music (`$048D8A` + mirror `$04DBC8`, LM v1.30
     /// "Change Overworld Music"). Undoable like everything else in this state.
-    pub submap_music:         smwe_rom::overworld::submap_music::SubmapMusic,
+    pub submap_music: smwe_rom::overworld::submap_music::SubmapMusic,
 }
 
 impl Undo for OverworldEditState {
@@ -426,41 +404,41 @@ pub(super) enum OwSpriteRef {
 // ── Editor ────────────────────────────────────────────────────────────────────
 
 pub struct UiWorldEditor {
-    gl:       Arc<glow::Context>,
-    rom:      Arc<SmwRom>,
-    cpu:      Cpu,
+    gl: Arc<glow::Context>,
+    rom: Arc<SmwRom>,
+    cpu: Cpu,
     renderer: Arc<Mutex<OverworldRenderer>>,
 
     submap: u8,
 
-    offset:         Vec2,
-    zoom:           f32,
-    show_grid:      bool,
-    show_layer1:    bool,
-    show_layer2:    bool,
-    selected_tile:  Option<(u32, u32)>,
+    offset: Vec2,
+    zoom: f32,
+    show_grid: bool,
+    show_layer1: bool,
+    show_layer2: bool,
+    selected_tile: Option<(u32, u32)>,
     /// Clipboard region selection (x0, y0, x1, y1 inclusive, map16-tile
     /// coords) for layer-1 copy/paste — LM v2.30 overworld clipboard flow.
     /// Set by Shift+drag in Select mode on layer 1.
-    ow_sel_rect:    Option<(u32, u32, u32, u32)>,
+    ow_sel_rect: Option<(u32, u32, u32, u32)>,
     /// Shift+drag anchor while a region selection is being drawn.
     ow_drag_anchor: Option<(u32, u32)>,
     /// Copy origin for pastes when the pointer isn't over the canvas.
     ow_copy_origin: Option<(u32, u32)>,
-    needs_center:   bool,
+    needs_center: bool,
 
     // Editing state
-    editing_mode:           EditingMode,
-    draw_tile_num:          u8,
-    draw_palette:           u8,
-    draw_tile_attr:         u8,
-    tile_picker:            ow_tile_picker::OwTilePicker,
-    l1_tile_picker:         ow_tile_picker::OwL1TilePicker,
-    edit_layer:             u8, // 1 or 2
-    preview_texture:        Option<egui::TextureHandle>,
-    preview_for:            Option<(u32, u32)>,
-    has_edits:              bool,
-    has_unsavable_changes:  bool,
+    editing_mode: EditingMode,
+    draw_tile_num: u8,
+    draw_palette: u8,
+    draw_tile_attr: u8,
+    tile_picker: ow_tile_picker::OwTilePicker,
+    l1_tile_picker: ow_tile_picker::OwL1TilePicker,
+    edit_layer: u8, // 1 or 2
+    preview_texture: Option<egui::TextureHandle>,
+    preview_for: Option<(u32, u32)>,
+    has_edits: bool,
+    has_unsavable_changes: bool,
     /// Lunar Magic v3.00 "Insert all GFX and ExGFX then reload" toolbar
     /// button: set by the toolbar, consumed by the app via
     /// `take_insert_all_gfx_request`. The overworld editor authors no GFX
@@ -468,16 +446,16 @@ pub struct UiWorldEditor {
     /// ROM image and this tab re-uploads the overworld graphics from it.
     request_insert_all_gfx: bool,
     /// Status line from the last insert-all-GFX run, shown in the toolbar.
-    insert_gfx_status:      Option<String>,
-    pub(super) edit_state:  UndoableData<OverworldEditState>,
+    insert_gfx_status: Option<String>,
+    pub(super) edit_state: UndoableData<OverworldEditState>,
 
     /// Per-event (0..smwe_rom::overworld::OW_EVENT_COUNT) preview toggle: whether
     /// this "destruction" event (castle/fortress/switch palace beaten, etc.) is
     /// considered active for preview purposes. Defaults to all-on, matching the
     /// previous blanket "activate everything" behavior.
-    active_events:             Vec<bool>,
+    active_events: Vec<bool>,
     /// Whether the Layer 2 event target markers are drawn over the map.
-    show_l2_event_markers:     bool,
+    show_l2_event_markers: bool,
     /// "Change Events Passed…" dialog (Lunar Magic overworld dialog: Edit menu
     /// since v3.61, toolbar button added in v3.70): open flag. Preview-only —
     /// nothing in the dialog is ever written to the ROM.
@@ -487,17 +465,17 @@ pub struct UiWorldEditor {
     /// changing it jumps the dialog's event list to that event; the
     /// passed-events checkboxes (shared with the Events panel) are what drive
     /// the preview, through the game's $1F02–$1F60 passed-events bits.
-    preview_current_event:     u8,
+    preview_current_event: u8,
     /// Pending jump-to-event for the dialog's checklist, set when the current
     /// event spinner changes; consumed by `events_passed_window`.
-    events_passed_scroll_to:   Option<usize>,
+    events_passed_scroll_to: Option<usize>,
     /// "Special World Passed" view (Lunar Magic v1.10 View-menu item):
     /// preview flag. When set, the game's beaten-Special-World bits are
     /// written to WRAM before `load_overworld` runs, so the real
     /// `CODE_00AD25` / `UploadGFXFile` code produces the autumn overworld
     /// palettes and post-Special-World koopa graphics exactly as the game
     /// does. Preview-only — nothing is ever written to the ROM.
-    special_world_passed:      bool,
+    special_world_passed: bool,
 
     /// Per-tile (index into `layer1_tiles`) level-number overrides. Absent
     /// entries use the vanilla scan-order-derived level number unchanged.
@@ -505,106 +483,106 @@ pub struct UiWorldEditor {
     /// read a custom table instead of the WRAM-computed one — see
     /// `smwe_rom::overworld::LEVEL_NUMBER_PATCH_OPERAND_SNES` for why this
     /// doesn't need new ASM code, just different data.
-    custom_level_numbers:   HashMap<usize, u8>,
-    level_numbers_dirty:    bool,
+    custom_level_numbers: HashMap<usize, u8>,
+    level_numbers_dirty: bool,
     /// Overworld sprite editing tool (LM overworld sprite mode parity):
     /// when true, the canvas shows sprite markers and click/drag edits
     /// sprites instead of tiles.
-    ow_sprite_tool:         bool,
+    ow_sprite_tool: bool,
     /// Currently selected sprite in the sprite tool.
-    ow_sprite_selection:    Option<OwSpriteRef>,
+    ow_sprite_selection: Option<OwSpriteRef>,
     /// Active sprite drag: the grabbed sprite plus the grab offset in map
     /// pixels (pointer pos minus sprite pos at grab time).
-    ow_sprite_drag:         Option<(OwSpriteRef, Vec2)>,
+    ow_sprite_drag: Option<(OwSpriteRef, Vec2)>,
     /// Hex text buffer for the selected custom sprite's extra bytes, synced
     /// on selection change.
-    ow_extra_hex:           String,
+    ow_extra_hex: String,
     /// Last validation error from a sprite field edit, if any.
-    ow_sprite_error:        Option<String>,
+    ow_sprite_error: Option<String>,
     /// "Custom Overworld Sprite Record Sizes" dialog (LM v3.51 parity):
     /// open flag plus the draft per-sprite record sizes (127 entries for
     /// sprites 01..7F), synced from the ROM's table on open (defaults when
     /// the ROM has none).
-    ow_size_table_open:     bool,
-    ow_size_table_draft:    [u8; ow_sprites::SIZE_TABLE_LEN],
+    ow_size_table_open: bool,
+    ow_size_table_draft: [u8; ow_sprites::SIZE_TABLE_LEN],
     /// Sprite state as parsed at ROM load; compared on save so untouched
     /// sprite data is never rewritten (avoids orphaning RATS blocks). The
     /// third element is the size table as parsed at load.
     sprites_at_load: (ow_sprites::VanillaOwSprites, ow_sprites::CustomSpriteTable, Option<ow_sprites::SpriteSizeTable>),
     /// Whether the Secret Exits 2/3 window is open.
-    show_secret_exits:      bool,
+    show_secret_exits: bool,
     /// Level number selected in the Secret Exits 2/3 window.
-    secret_exit_level:      u16,
+    secret_exit_level: u16,
     /// Secret-exit settings as parsed at ROM load; compared on save so an
     /// untouched ROM keeps no `SMWSEXIT` block.
-    secret_exits_at_load:   ow_secret_exits::SecretExitSettings,
+    secret_exits_at_load: ow_secret_exits::SecretExitSettings,
     /// Vanilla level names decoded from the ROM (93 entries, index =
     /// translevel). Used as the base for custom name edits.
-    vanilla_level_names:    Vec<String>,
+    vanilla_level_names: Vec<String>,
     /// Custom level names by translevel. Absent entries use the vanilla name.
-    custom_level_names:     HashMap<u8, String>,
+    custom_level_names: HashMap<u8, String>,
     /// True if any level name has been customized (requires the name-table
     /// relocation patch on save).
-    level_names_dirty:      bool,
+    level_names_dirty: bool,
     /// Level-name text field buffer, synced to `level_name_for`.
-    level_name_edit:        String,
+    level_name_edit: String,
     /// Translevel the name field (and error) currently belong to.
-    level_name_for:         Option<u8>,
+    level_name_for: Option<u8>,
     /// Validation error from the last rejected name edit, if any.
-    level_name_error:       Option<String>,
+    level_name_error: Option<String>,
     /// Lunar Magic v3.40 custom table file (.lmtbl) for level names;
     /// `None` = the built-in overworld-name tile map.
-    level_name_table:       Option<smwe_rom::table_file::Table>,
+    level_name_table: Option<smwe_rom::table_file::Table>,
     /// File name of the loaded level-name table, for display.
-    level_name_table_name:  Option<String>,
+    level_name_table_name: Option<String>,
     /// Last level-name table load status / parse warnings, shown under the
     /// Load button.
     level_name_table_error: Option<String>,
     /// Event-ownership table (`$05D608` events-by-translevel): raw byte per
     /// translevel (`0x00`–`0x5C`), `$FF` = no event. Edited via the
     /// event-ownership panel; written back in place on save.
-    event_ownership:        Vec<u8>,
+    event_ownership: Vec<u8>,
     /// True if any event-ownership assignment has been changed.
-    event_ownership_dirty:  bool,
+    event_ownership_dirty: bool,
     /// Last time the overworld animated tiles were ticked.
-    last_anim_tick:         std::time::Instant,
+    last_anim_tick: std::time::Instant,
 
     // ExAnimation (custom overworld tile/palette animation, LM v2.40 parity).
-    exanimation:             smwe_rom::exanimation::ExAnimationData,
-    exanimation_dirty:       bool,
+    exanimation: smwe_rom::exanimation::ExAnimationData,
+    exanimation_dirty: bool,
     show_exanimation_editor: bool,
     /// Dialog state for the shared "ExAnimated Frames" window.
-    exanim_dialog:           ExAnimDialog,
+    exanim_dialog: ExAnimDialog,
     /// Editor animation tick counter (one per ~133ms animated-tile tick);
     /// drives the overworld ExAnimation preview stepping.
-    exanim_tick:             u64,
+    exanim_tick: u64,
     // Secondary-exit Star/Pipe teleport table (LM v3.00 parity): 0x100
     // overworld destinations for secondary exits that exit to the overworld.
     // Stored in the editor's RATS block (`SMWESEX2`); the level editor owns
     // the per-entrance options half of that block.
     se_teleports: [smwe_rom::level::secondary_entrance::OwTeleportEntry;
         smwe_rom::level::secondary_entrance::OW_TELEPORT_TABLE_LEN],
-    se_teleports_dirty:      bool,
+    se_teleports_dirty: bool,
     show_se_teleport_editor: bool,
-    se_teleport_search:      String,
+    se_teleport_search: String,
     /// LM v2.30 "Edit Reveal Tile List" dialog visibility.
     show_reveal_list_editor: bool,
     /// True once the reveal list has been edited (in-place save on Ctrl+S).
-    reveal_list_dirty:       bool,
+    reveal_list_dirty: bool,
     /// True once a start position has been edited (in-place save on Ctrl+S).
-    start_positions_dirty:   bool,
+    start_positions_dirty: bool,
     /// True once a submap's music has been edited (in-place save on Ctrl+S).
-    submap_music_dirty:      bool,
+    submap_music_dirty: bool,
     /// LM v1.30 "Change Overworld Music" dialog visibility.
-    show_submap_music:       bool,
+    show_submap_music: bool,
     /// Click-to-place arming for the Mario/Luigi start markers on the main
     /// map: while set, the next canvas click in Select mode moves that
     /// player's starting position instead of selecting a tile.
-    place_start_target:      Option<StartPlayer>,
+    place_start_target: Option<StartPlayer>,
     /// Clean post-load VRAM snapshot the ExAnimation tile browser decodes from.
-    exanimation_base_vram:   Vec<u8>,
+    exanimation_base_vram: Vec<u8>,
     /// Bumped on every submap load so the tile-browser atlas rebuilds.
-    exanim_vram_gen:         u64,
+    exanim_vram_gen: u64,
 }
 
 /// Which player's overworld starting position an action targets.
@@ -619,7 +597,7 @@ impl UiWorldEditor {
         let renderer = Arc::new(Mutex::new(OverworldRenderer::new(&gl)));
 
         let raw = std::fs::read(&rom_path).expect("cannot read ROM for emulator");
-        let rom_bytes = if raw.len() % 0x400 == 0x200 { raw[0x200..].to_vec() } else { raw };
+        let rom_bytes = raw[smwe_rom::rom_expansion::smc_header_offset(&raw)..].to_vec();
         let mut emu_rom = EmuRom::new(rom_bytes);
         emu_rom.load_symbols(include_str!("../../../symbols/SMW_U.sym"));
         let cpu = Cpu::new(CheckedMem::new(Arc::new(emu_rom)));
@@ -632,8 +610,7 @@ impl UiWorldEditor {
             let vanilla = ow_sprites::VanillaOwSprites::parse(bytes, 0).unwrap_or_else(|e| {
                 log::warn!("Could not parse overworld sprites: {e}");
                 ow_sprites::VanillaOwSprites {
-                    sprites:    [ow_sprites::VanillaOwSprite { number: 0, x: 0, y: 0 };
-                        ow_sprites::VANILLA_SPRITE_COUNT],
+                    sprites: [ow_sprites::VanillaOwSprite { number: 0, x: 0, y: 0 }; ow_sprites::VANILLA_SPRITE_COUNT],
                     visibility: [0; ow_sprites::VISIBILITY_COUNT],
                 }
             });
@@ -889,7 +866,7 @@ impl DockableEditorTool for UiWorldEditor {
         // Slim top toolbar (LM v3.70 added a "Change Events Passed" button to
         // the overworld editor's toolbar; this tab has no other toolbar, so
         // the strip holds just that button for now).
-        TopBottomPanel::top("world_editor.toolbar").show_inside(ui, |ui| {
+        Panel::top("world_editor.toolbar").show(ui, |ui| {
             ui.horizontal(|ui| {
                 if ui.button("Change Events Passed…").clicked() {
                     self.show_change_events_passed = true;
@@ -917,8 +894,8 @@ impl DockableEditorTool for UiWorldEditor {
                 }
             });
         });
-        SidePanel::left("world_editor.left_panel").resizable(false).show_inside(ui, |ui| self.left_panel(ui));
-        CentralPanel::default().frame(Frame::NONE.inner_margin(0.)).show_inside(ui, |ui| self.central_panel(ui));
+        Panel::left("world_editor.left_panel").resizable(false).show(ui, |ui| self.left_panel(ui));
+        CentralPanel::default().frame(Frame::NONE.inner_margin(0.)).show(ui, |ui| self.central_panel(ui));
         if self.show_exanimation_editor {
             let mut open = self.show_exanimation_editor;
             let changed = self.exanim_dialog.show(
@@ -967,7 +944,7 @@ impl DockableEditorTool for UiWorldEditor {
     /// renderer + tile pickers. WRAM tilemaps, CGRAM, and all unsaved
     /// overworld edits are untouched.
     fn reload_graphics_from_rom(&mut self, rom_bytes: &[u8]) -> Option<String> {
-        let body = if rom_bytes.len() % 0x400 == 0x200 { &rom_bytes[0x200..] } else { rom_bytes };
+        let body = &rom_bytes[smwe_rom::rom_expansion::smc_header_offset(rom_bytes)..];
         let mut emu_rom = EmuRom::new(body.to_vec());
         emu_rom.load_symbols(include_str!("../../../symbols/SMW_U.sym"));
         self.cpu.mem.cart = Arc::new(emu_rom);
@@ -1558,7 +1535,7 @@ impl UiWorldEditor {
 
                     // VRAM tile picker grid
                     let tex = self.tile_picker.texture(ui.ctx());
-                    let tex_size = tex.size();
+                    let tex_size = tex.resolution();
                     let max_w = ui.available_width().min(300.0);
                     let display_w = max_w;
                     let display_h = display_w;
@@ -1598,7 +1575,7 @@ impl UiWorldEditor {
                 } else {
                     // Visual L1 tile picker grid
                     let tex = self.l1_tile_picker.texture(ui.ctx());
-                    let tex_size = tex.size();
+                    let tex_size = tex.resolution();
                     let max_w = ui.available_width().min(300.0);
                     let (rect, resp) = ui.allocate_exact_size(vec2(max_w, max_w), egui::Sense::click());
                     ui.painter().image(
@@ -2019,7 +1996,7 @@ impl UiWorldEditor {
         // ── Input handling moved below (needs the canvas origin) ──
 
         let zoom_delta = ui.input(|i| i.zoom_delta());
-        let wheel_delta = ui.input(|i| i.raw_scroll_delta.y);
+        let wheel_delta = ui.input(|i| i.smooth_scroll_delta.y);
         if resp.contains_pointer() {
             let factor = if (zoom_delta - 1.0).abs() > f32::EPSILON {
                 zoom_delta
@@ -2124,7 +2101,7 @@ impl UiWorldEditor {
             ui.ctx().request_repaint_after(ANIM_INTERVAL);
 
             ui.painter().add(PaintCallback {
-                rect:     view_rect,
+                rect: view_rect,
                 callback: Arc::new(CallbackFn::new(move |_info, painter| {
                     let r = renderer.lock().expect("Cannot lock overworld renderer");
                     r.paint(painter.gl().as_ref(), screen_sz, gl_zoom, gl_offset, draw_l1, draw_l2);
@@ -2266,7 +2243,7 @@ impl UiWorldEditor {
         // ── Keyboard shortcuts ──────────────────────────────────────
         // Captured before `input_mut`: Delete must not fire while a text
         // field (e.g. the extra-bytes hex box) has keyboard focus.
-        let kb_focus = ui.ctx().wants_keyboard_input();
+        let kb_focus = ui.ctx().egui_wants_keyboard_input();
         ui.input_mut(|input| {
             if input.consume_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::Z)) {
                 self.handle_undo();
@@ -2669,40 +2646,40 @@ mod tests {
         counts[0x10] = 3;
         custom.submaps[2].push(ow_sprites::CustomOwSprite {
             number: 0x10,
-            x:      20,
-            y:      44,
+            x: 20,
+            y: 44,
             height: 3,
-            extra:  vec![0x2A, 0x00, 0x01],
+            extra: vec![0x2A, 0x00, 0x01],
         });
         let mut size_table = ow_sprites::SpriteSizeTable::default();
         size_table.set_size(0x10, 6).unwrap();
         let state = OverworldEditState {
-            layer1_tiles:         vec![0x12; OWL1_TILE_DATA_SIZE],
-            layer2_words:         vec![0x1234, 0xABCD],
-            vanilla_sprites:      ow_sprites::VanillaOwSprites {
-                sprites:    [ow_sprites::VanillaOwSprite { number: 0x07, x: 0x38, y: 0x18A };
+            layer1_tiles: vec![0x12; OWL1_TILE_DATA_SIZE],
+            layer2_words: vec![0x1234, 0xABCD],
+            vanilla_sprites: ow_sprites::VanillaOwSprites {
+                sprites: [ow_sprites::VanillaOwSprite { number: 0x07, x: 0x38, y: 0x18A };
                     ow_sprites::VANILLA_SPRITE_COUNT],
                 visibility: [0x3F; ow_sprites::VISIBILITY_COUNT],
             },
-            custom_sprites:       custom,
+            custom_sprites: custom,
             foreign_custom_table: true,
-            custom_extra_counts:  counts,
-            sprite_size_table:    Some(size_table),
-            secret_exits:         ow_secret_exits::SecretExitSettings {
+            custom_extra_counts: counts,
+            sprite_size_table: Some(size_table),
+            secret_exits: ow_secret_exits::SecretExitSettings {
                 entries: vec![ow_secret_exits::SecretExitEntry {
                     level: 0x101,
                     exit2: ow_secret_exits::DIR_UP,
                     exit3: ow_secret_exits::DIR_LEFT,
                 }],
             },
-            reveal_list:          smwe_rom::overworld::reveal_list::RevealTileList {
+            reveal_list: smwe_rom::overworld::reveal_list::RevealTileList {
                 before: vec![0x00; smwe_rom::overworld::reveal_list::REVEAL_COUNT],
-                after:  vec![0x00; smwe_rom::overworld::reveal_list::REVEAL_COUNT],
+                after: vec![0x00; smwe_rom::overworld::reveal_list::REVEAL_COUNT],
             },
-            start_positions:      smwe_rom::overworld::start_positions::OverworldStartPositions::decode(
+            start_positions: smwe_rom::overworld::start_positions::OverworldStartPositions::decode(
                 &[0u8; smwe_rom::overworld::start_positions::START_POSITIONS_LEN],
             ),
-            submap_music:         smwe_rom::overworld::submap_music::SubmapMusic { tracks: [9, 9, 9, 9, 9, 9, 9] },
+            submap_music: smwe_rom::overworld::submap_music::SubmapMusic { tracks: [9, 9, 9, 9, 9, 9, 9] },
         };
         let back = OverworldEditState::from_bytes(state.to_bytes());
         assert_eq!(back.layer1_tiles, state.layer1_tiles);

@@ -52,16 +52,16 @@ pub(super) enum BgDrag {
     },
     Select {
         start: (u32, u32),
-        cur:   (u32, u32),
+        cur: (u32, u32),
     },
     Resize {
-        handle:  DragHandle,
-        orig:    (u32, u32, u32, u32),
-        cur:     (u32, u32, u32, u32),
+        handle: DragHandle,
+        orig: (u32, u32, u32, u32),
+        cur: (u32, u32, u32, u32),
         /// Tile values of the selection when the drag started.
         content: Vec<u8>,
-        cw:      u32,
-        ch:      u32,
+        cw: u32,
+        ch: u32,
     },
 }
 

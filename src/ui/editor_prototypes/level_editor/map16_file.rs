@@ -22,10 +22,7 @@ use smwe_rom::{
     SmwRom,
 };
 
-use super::{
-    mwl::{smc_header_offset, write_rom_file_atomic},
-    UiLevelEditor,
-};
+use super::UiLevelEditor;
 use crate::ui::tool::DockableEditorTool;
 
 pub(super) const TILESET_NAMES: [&str; 5] =
@@ -134,9 +131,9 @@ impl UiLevelEditor {
             }
             let acts = scratch_acts(&scratch);
             let input = map16_file::FullExportInput {
-                fg_pages:       &fg_pages,
-                bg_pages:       &bg_pages,
-                acts:           &acts,
+                fg_pages: &fg_pages,
+                bg_pages: &bg_pages,
+                acts: &acts,
                 ts_group_pages: &ts_group_pages,
             };
             let data = map16_file::serialize_modern_full(&input);
@@ -243,9 +240,9 @@ impl UiLevelEditor {
         &mut self, write: impl FnOnce(&mut [u8], usize) -> Result<(), map16_file::Map16FileError>,
     ) -> anyhow::Result<()> {
         let mut rom_bytes = std::fs::read(&self.rom_path)?;
-        let header_offset = smc_header_offset(&rom_bytes);
+        let header_offset = smwe_rom::rom_expansion::smc_header_offset(&rom_bytes);
         write(&mut rom_bytes, header_offset).map_err(|e| anyhow::anyhow!("{e}"))?;
-        write_rom_file_atomic(&self.rom_path, &rom_bytes)?;
+        crate::ui::atomic_write_with_backup(&self.rom_path, &rom_bytes)?;
         let fresh = SmwRom::from_file(&self.rom_path)?;
         self.rom = Arc::new(fresh);
         self.map16_edits = crate::undo::UndoableData::new(super::map16_editor::EditableMap16Edits::default());

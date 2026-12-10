@@ -26,6 +26,8 @@
 
 use std::{collections::HashMap, sync::Arc};
 
+use anyhow::Context;
+
 use ab_glyph::FontRef;
 use image::{Rgb, RgbImage};
 use smwe_emu::{emu::CheckedMem, rom::Rom as EmuRom, Cpu};
@@ -34,9 +36,6 @@ use smwe_rom::{
     map16_file::{self, PageSel, MAP16_PAGE_TILES},
     objects::tilesets::TILESETS_COUNT,
 };
-
-const SANS_CANDIDATES: &[&str] = &["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"];
-const SANS_BOLD_CANDIDATES: &[&str] = &["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"];
 
 /// Verbatim copy of the editor tile picker's sub-tile renderer
 /// (`src/ui/editor_prototypes/level_editor/tile_picker.rs::render_sub_tile`):
@@ -134,17 +133,17 @@ fn render_block(
     }
 }
 
+use smw_editor::render_util::{draw_text, load_font, SANS_BOLD_CANDIDATES, SANS_CANDIDATES};
 use smw_editor::render_util::{fill_rect, rect_border};
-use smw_editor::render_util::{draw_text, load_font};
 
 struct Ctx<'a> {
-    img:   RgbImage,
-    sans:  &'a FontRef<'a>,
-    bold:  &'a FontRef<'a>,
-    ink:   Rgb<u8>,
-    gray:  Rgb<u8>,
+    img: RgbImage,
+    sans: &'a FontRef<'a>,
+    bold: &'a FontRef<'a>,
+    ink: Rgb<u8>,
+    gray: Rgb<u8>,
     green: Rgb<u8>,
-    dark:  Rgb<u8>,
+    dark: Rgb<u8>,
 }
 
 impl<'a> Ctx<'a> {
@@ -201,7 +200,14 @@ fn main() -> anyhow::Result<()> {
         }
     }
     let rom_for_expand = smwe_rom::snes_utils::rom::Rom::new(rom_bytes.clone())?;
-    let expanded = smwe_rom::rom_expansion::expand_rom(&rom_for_expand, 0x100000)?;
+    // The smallest supported size still larger than this ROM. Hardcoding 1 MB
+    // meant the tool only worked on ROMs below 1 MB; a 2 MB image failed with
+    // "target size must be larger than the current size".
+    let target = smwe_rom::rom_expansion::expansion_targets(rom_for_expand.bytes().len())
+        .first()
+        .copied()
+        .context("ROM is already at the LoROM cap, so there is nothing to expand it to")?;
+    let expanded = smwe_rom::rom_expansion::expand_rom(&rom_for_expand, target)?;
     let mut scratch = expanded.bytes().to_vec();
     // (expand_rom strips any SMC header; work headerless from here on.)
     map16_expanded::write_expanded_fg_page(&mut scratch, 0, 0x02, &modified)?;
@@ -241,9 +247,9 @@ fn main() -> anyhow::Result<()> {
         slot[0x800..].copy_from_slice(&p1);
     }
     let full = map16_file::serialize_modern_full(&map16_file::FullExportInput {
-        fg_pages:       &fg_pages,
-        bg_pages:       &bg_pages,
-        acts:           &stored_acts,
+        fg_pages: &fg_pages,
+        bg_pages: &bg_pages,
+        acts: &stored_acts,
         ts_group_pages: &ts_group_pages,
     });
     let parsed_full = map16_file::parse_modern_map16(&full).map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -272,13 +278,13 @@ fn main() -> anyhow::Result<()> {
     // ── Compose the screenshot ──────────────────────────────────────────
     let (w, h) = (1280u32, 1470u32);
     let mut ctx = Ctx {
-        img:   RgbImage::new(w, h),
-        sans:  &sans,
-        bold:  &sans_bold,
-        ink:   Rgb([0x1A, 0x1A, 0x1A]),
-        gray:  Rgb([0x66, 0x66, 0x66]),
+        img: RgbImage::new(w, h),
+        sans: &sans,
+        bold: &sans_bold,
+        ink: Rgb([0x1A, 0x1A, 0x1A]),
+        gray: Rgb([0x66, 0x66, 0x66]),
         green: Rgb([0x1E, 0x7A, 0x1E]),
-        dark:  Rgb([0x2B, 0x2B, 0x2B]),
+        dark: Rgb([0x2B, 0x2B, 0x2B]),
     };
     for p in ctx.img.pixels_mut() {
         *p = Rgb([0xF2, 0xF2, 0xF2]);

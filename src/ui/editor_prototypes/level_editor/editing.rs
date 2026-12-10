@@ -55,9 +55,9 @@ impl UiLevelEditor {
             let sprites = selected
                 .iter()
                 .map(|s| ClipSprite {
-                    dx:         s.x as i32 - min_x as i32,
-                    dy:         s.y as i32 - min_y as i32,
-                    sprite_id:  s.sprite_id,
+                    dx: s.x as i32 - min_x as i32,
+                    dy: s.y as i32 - min_y as i32,
+                    sprite_id: s.sprite_id,
                     extra_bits: s.extra_bits,
                 })
                 .collect();
@@ -186,10 +186,10 @@ impl UiLevelEditor {
                 for o in objects {
                     let (nx, ny) = place_footprint(anchor, o.dx, o.dy, o.w, o.h, level_w, level_h);
                     new_objs.push(EditableObject {
-                        x:           nx,
-                        y:           ny,
-                        id:          o.id,
-                        settings:    o.settings,
+                        x: nx,
+                        y: ny,
+                        id: o.id,
+                        settings: o.settings,
                         is_extended: o.is_extended,
                         extended_id: o.extended_id,
                     });
@@ -222,9 +222,9 @@ impl UiLevelEditor {
             for s in sprites {
                 let (nx, ny) = place_footprint(anchor, s.dx, s.dy, 1, 1, level_w, level_h);
                 new_sprs.push(super::sprite_layer::EditableSprite {
-                    x:          nx,
-                    y:          ny,
-                    sprite_id:  s.sprite_id,
+                    x: nx,
+                    y: ny,
+                    sprite_id: s.sprite_id,
                     extra_bits: s.extra_bits,
                 });
             }
@@ -437,9 +437,9 @@ impl UiLevelEditor {
         let new_idx = self.sprites.read(|sprites| sprites.sprites.len());
         self.sprites.write(|sprites| {
             sprites.sprites.push(super::sprite_layer::EditableSprite {
-                x:          anchor_x,
-                y:          anchor_y,
-                sprite_id:  self.draw_sprite_id,
+                x: anchor_x,
+                y: anchor_y,
+                sprite_id: self.draw_sprite_id,
                 extra_bits: self.draw_sprite_extra_bits,
             });
         });
@@ -578,10 +578,10 @@ impl UiLevelEditor {
         let h = if self.draw_object_settings >> 4 == 0 { 1_u32 } else { ((self.draw_object_settings >> 4) + 1) as u32 };
 
         let new_obj = EditableObject {
-            x:           tx,
-            y:           ty,
-            id:          self.draw_object_id,
-            settings:    self.draw_object_settings,
+            x: tx,
+            y: ty,
+            id: self.draw_object_id,
+            settings: self.draw_object_settings,
             is_extended: false,
             extended_id: 0,
         };
@@ -766,23 +766,23 @@ pub(super) enum DragHandle {
 /// In-progress object drag. `handle == None` means a body move.
 #[derive(Clone, Debug)]
 pub(super) struct ObjectDrag {
-    pub index:       usize,
+    pub index: usize,
     /// Object id at grab time; the commit is skipped if the object at
     /// `index` no longer matches (deleted/undone mid-drag).
-    pub check_id:    u8,
-    pub handle:      Option<DragHandle>,
+    pub check_id: u8,
+    pub handle: Option<DragHandle>,
     pub is_extended: bool,
-    pub orig_x:      u32,
-    pub orig_y:      u32,
-    pub orig_w:      u32,
-    pub orig_h:      u32,
+    pub orig_x: u32,
+    pub orig_y: u32,
+    pub orig_w: u32,
+    pub orig_h: u32,
     /// Press-tile minus origin, so the object doesn't jump on grab (move only).
-    pub grab_dx:     i32,
-    pub grab_dy:     i32,
-    pub cur_x:       u32,
-    pub cur_y:       u32,
-    pub cur_w:       u32,
-    pub cur_h:       u32,
+    pub grab_dx: i32,
+    pub grab_dy: i32,
+    pub cur_x: u32,
+    pub cur_y: u32,
+    pub cur_w: u32,
+    pub cur_h: u32,
 }
 
 /// Object footprint in tiles from the settings byte (1x1 for extended).

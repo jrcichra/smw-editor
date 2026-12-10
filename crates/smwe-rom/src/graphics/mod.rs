@@ -7,15 +7,11 @@ use crate::{
     },
     level::Level,
     objects::{
-        animated_tile_data::AnimatedTileData,
-        map16::Block,
-        object_gfx_list::ObjectGfxList,
-        sprite_gfx_list::SpriteGfxList,
-        tilesets::TILESETS_COUNT,
+        animated_tile_data::AnimatedTileData, map16::Block, object_gfx_list::ObjectGfxList,
+        sprite_gfx_list::SpriteGfxList, tilesets::TILESETS_COUNT,
     },
     snes_utils::{addr::AddrSnes, rom::Rom},
-    RegionCode,
-    RomInternalHeader,
+    RegionCode, RomInternalHeader,
 };
 
 pub mod gfx_file;
@@ -37,10 +33,10 @@ pub enum BlockGfx<'t> {
 
 #[derive(Debug)]
 pub struct Gfx {
-    pub files:              Vec<GfxFile>,
-    pub color_palettes:     ColorPalettes,
-    pub object_gfx_list:    ObjectGfxList,
-    pub sprite_gfx_list:    SpriteGfxList,
+    pub files: Vec<GfxFile>,
+    pub color_palettes: ColorPalettes,
+    pub object_gfx_list: ObjectGfxList,
+    pub sprite_gfx_list: SpriteGfxList,
     pub animated_tile_data: AnimatedTileData,
 }
 

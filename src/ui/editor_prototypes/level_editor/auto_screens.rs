@@ -101,9 +101,7 @@ mod tests {
             object_layer::{EditableExit, EditableObject, EditableObjectLayer},
             sprite_layer::{EditableSprite, EditableSpriteLayer},
         },
-        auto_set_applies,
-        screens_used,
-        scroll_ext_installs,
+        auto_set_applies, screens_used, scroll_ext_installs,
     };
 
     fn obj(x: u32, y: u32) -> EditableObject {

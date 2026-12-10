@@ -43,9 +43,9 @@ pub enum GfxFileKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedGfxFileName {
     /// Vanilla or ExGFX file.
-    pub kind:             GfxFileKind,
+    pub kind: GfxFileKind,
     /// File index: 0x00-0x33 for vanilla, 0x80-0xFFF for ExGFX.
-    pub index:            u16,
+    pub index: u16,
     /// Descriptive suffix `T`, or `None` for the strict `GFX##.bin` /
     /// `ExGFX###.bin` form.
     pub descriptive_text: Option<String>,
@@ -128,21 +128,13 @@ mod tests {
     #[test]
     fn strict_names() {
         let p = parse_gfx_filename("ExGFX80.bin").unwrap();
-        assert_eq!(p, ParsedGfxFileName {
-            kind:             GfxFileKind::ExGfx,
-            index:            0x80,
-            descriptive_text: None,
-        });
+        assert_eq!(p, ParsedGfxFileName { kind: GfxFileKind::ExGfx, index: 0x80, descriptive_text: None });
 
         let p = parse_gfx_filename("ExGFXFFF.bin").unwrap();
         assert_eq!(p.index, 0xFFF);
 
         let p = parse_gfx_filename("GFX0C.bin").unwrap();
-        assert_eq!(p, ParsedGfxFileName {
-            kind:             GfxFileKind::Vanilla,
-            index:            0x0C,
-            descriptive_text: None,
-        });
+        assert_eq!(p, ParsedGfxFileName { kind: GfxFileKind::Vanilla, index: 0x0C, descriptive_text: None });
 
         // Case-insensitive prefix and extension.
         let p = parse_gfx_filename("exgfx80.bin").unwrap();
@@ -150,21 +142,20 @@ mod tests {
         let p = parse_gfx_filename("ExGFX80.BIN").unwrap();
         assert_eq!(p.index, 0x80);
         let p = parse_gfx_filename("gfx0c.Bin").unwrap();
-        assert_eq!(p, ParsedGfxFileName {
-            kind:             GfxFileKind::Vanilla,
-            index:            0x0C,
-            descriptive_text: None,
-        });
+        assert_eq!(p, ParsedGfxFileName { kind: GfxFileKind::Vanilla, index: 0x0C, descriptive_text: None });
     }
 
     #[test]
     fn descriptive_names() {
         let p = parse_gfx_filename("ExGFX80Mario tiles.bin").unwrap();
-        assert_eq!(p, ParsedGfxFileName {
-            kind:             GfxFileKind::ExGfx,
-            index:            0x80,
-            descriptive_text: Some("Mario tiles".to_string()),
-        });
+        assert_eq!(
+            p,
+            ParsedGfxFileName {
+                kind: GfxFileKind::ExGfx,
+                index: 0x80,
+                descriptive_text: Some("Mario tiles".to_string()),
+            }
+        );
 
         // One hex digit is allowed for ExGFX (0x80-0xFFF still enforced).
         let p = parse_gfx_filename("ExGFXA9 my tiles.bin").unwrap();
@@ -172,11 +163,10 @@ mod tests {
         assert_eq!(p.descriptive_text, Some("my tiles".to_string()));
 
         let p = parse_gfx_filename("GFX12forest.bin").unwrap();
-        assert_eq!(p, ParsedGfxFileName {
-            kind:             GfxFileKind::Vanilla,
-            index:            0x12,
-            descriptive_text: Some("forest".to_string()),
-        });
+        assert_eq!(
+            p,
+            ParsedGfxFileName { kind: GfxFileKind::Vanilla, index: 0x12, descriptive_text: Some("forest".to_string()) }
+        );
     }
 
     #[test]

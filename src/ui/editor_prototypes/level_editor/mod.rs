@@ -43,7 +43,7 @@ use std::{
 };
 
 use anyhow::Context;
-use egui::{CentralPanel, Frame, SidePanel, Ui, WidgetText, *};
+use egui::{CentralPanel, Frame, Panel, Ui, WidgetText, *};
 use smwe_emu::{
     emu::{CheckedMem, SpriteOamTile},
     rom::Rom as EmuRom,
@@ -119,81 +119,81 @@ pub(super) const DEFAULT_SPAWN_X: u32 = 0;
 pub(super) const DEFAULT_SPAWN_Y: u32 = 22;
 
 pub struct UiLevelEditor {
-    gl:             Arc<glow::Context>,
-    rom:            Arc<SmwRom>,
-    cpu:            Cpu,
+    gl: Arc<glow::Context>,
+    rom: Arc<SmwRom>,
+    cpu: Cpu,
     level_renderer: Arc<Mutex<LevelRenderer>>,
 
-    level_num:             u16,
+    level_num: u16,
     /// Headerless PC address the current Layer-1 objects were imported from
     /// via Lunar Magic v1.11 "Open Level from Address" (`None` = the level's
     /// own pointer-table entry). Cleared on every normal level load.
     layer1_source_address: Option<u32>,
-    offset:                Vec2,
-    zoom:                  f32,
-    always_show_grid:      bool,
-    show_object_overlay:   bool,
-    show_sprite_overlay:   bool,
-    show_object_labels:    bool,
-    mark_exit_tiles:       bool, // LM v3.31 view option: mark exit-enabled tiles (v3.70: also shown in the Map16 browser grid)
+    offset: Vec2,
+    zoom: f32,
+    always_show_grid: bool,
+    show_object_overlay: bool,
+    show_sprite_overlay: bool,
+    show_object_labels: bool,
+    mark_exit_tiles: bool, // LM v3.31 view option: mark exit-enabled tiles (v3.70: also shown in the Map16 browser grid)
     show_surface_outlines: bool, // LM v3.00/v3.70 view option: tile surface outlines
-    special_world_passed:  bool, // LM v1.10 view option: Special World Passed
-    selected_tile:         Option<(u32, u32)>,
+    special_world_passed: bool, // LM v1.10 view option: Special World Passed
+    selected_tile: Option<(u32, u32)>,
 
-    level_properties:        LevelProperties,
-    layer1:                  UndoableData<EditableObjectLayer>,
-    layer2_objects:          Option<UndoableData<EditableObjectLayer>>,
-    layer2_background:       Option<UndoableData<EditableBackgroundLayer>>,
-    sprites:                 UndoableData<EditableSpriteLayer>,
-    tile_picker:             TilePicker,
-    bg_tile_picker:          BgTilePicker,
-    sprite_search:           String,
+    level_properties: LevelProperties,
+    layer1: UndoableData<EditableObjectLayer>,
+    layer2_objects: Option<UndoableData<EditableObjectLayer>>,
+    layer2_background: Option<UndoableData<EditableBackgroundLayer>>,
+    sprites: UndoableData<EditableSpriteLayer>,
+    tile_picker: TilePicker,
+    bg_tile_picker: BgTilePicker,
+    sprite_search: String,
     sprite_preview_textures: HashMap<u8, egui::TextureHandle>,
-    sprite_oam_cache:        HashMap<u8, Vec<SpriteOamTile>>,
-    preview_texture:         Option<egui::TextureHandle>,
-    preview_for:             Option<(u32, u32)>,
+    sprite_oam_cache: HashMap<u8, Vec<SpriteOamTile>>,
+    preview_texture: Option<egui::TextureHandle>,
+    preview_for: Option<(u32, u32)>,
 
     // Animation
     last_anim_tick: Instant,
     /// Editor animation tick counter (one per ~133ms animated-tile tick);
     /// drives ExAnimation preview stepping.
-    anim_tick:      u64,
+    anim_tick: u64,
 
     // Editing state
-    editing_mode:               EditingMode,
-    selected_object_indices:    HashSet<usize>,
-    selected_sprite_indices:    HashSet<usize>,
+    editing_mode: EditingMode,
+    selected_object_indices: HashSet<usize>,
+    selected_sprite_indices: HashSet<usize>,
     /// Pointer-over-window flags (one frame stale is fine) so the level
     /// canvas's global Ctrl+C / Ctrl+V stand down when a floating editor
     /// window has copy intent.
-    map16_window_hovered:       bool,
+    map16_window_hovered: bool,
     tile_editor_window_hovered: bool,
     /// Absolute tile coords of the last copy's selection top-left; used as
     /// the paste anchor when the pointer isn't over the canvas (with a +1,+1
     /// cascade so repeated pastes don't stack exactly).
-    clipboard_copy_origin:      Option<(u32, u32)>,
+    clipboard_copy_origin: Option<(u32, u32)>,
     /// In-progress Lunar Magic-style object drag (body move or handle resize).
     /// Transient: not part of the undoable layer; committed once on release.
-    object_drag:                Option<editing::ObjectDrag>,
+    object_drag: Option<editing::ObjectDrag>,
     /// Set for one frame when an object drag ends with a change, so the
     /// release click doesn't also trigger click-select/tile-inspect.
-    suppress_click_select:      bool,
-    draw_object_id:             u8,
-    draw_object_settings:       u8,
-    draw_block_id:              u16,
-    draw_sprite_id:             u8,
-    draw_sprite_extra_bits:     u8,
-    edit_layer:                 u8, // 1 or 2
-    edit_sprites:               bool,
+    suppress_click_select: bool,
+    draw_object_id: u8,
+    draw_object_settings: u8,
+    draw_block_id: u16,
+    draw_sprite_id: u8,
+    draw_sprite_extra_bits: u8,
+    edit_layer: u8, // 1 or 2
+    edit_sprites: bool,
 
     // Spawn point marker ("M"): the level's main entrance, selectable and
     // draggable in sprite editing mode (Lunar Magic v2.20).
-    spawn:              UndoableData<SpawnPos>,
-    initial_spawn_x:    u32,
-    initial_spawn_y:    u32,
-    dragging_spawn:     bool,
+    spawn: UndoableData<SpawnPos>,
+    initial_spawn_x: u32,
+    initial_spawn_y: u32,
+    dragging_spawn: bool,
     /// The M marker is selected (exclusive with sprite selection).
-    entrance_selected:  bool,
+    entrance_selected: bool,
     /// LIFO cross-stack undo: true while the spawn stack's head step is the
     /// most recent undoable mutation overall. Every non-spawn mutation clears
     /// these via [`Self::mark_edited`]; spawn mutations set them.
@@ -201,125 +201,125 @@ pub struct UiLevelEditor {
     spawn_redo_pending: bool,
     /// Pre-drag snapshot for gesture-style entrance drags (one undo step per
     /// drag, committed on release).
-    spawn_drag_before:  Option<SpawnPos>,
+    spawn_drag_before: Option<SpawnPos>,
 
     // Unsaved changes tracking
-    show_unsaved_dialog:    bool,
-    pending_level_num:      Option<u16>,
-    has_edits:              bool,
-    request_rom_save:       bool,
+    show_unsaved_dialog: bool,
+    pending_level_num: Option<u16>,
+    has_edits: bool,
+    request_rom_save: bool,
     /// Lunar Magic v3.00 "Insert all GFX and ExGFX then reload" toolbar
     /// button: set by the toolbar, consumed by the app via
     /// `take_insert_all_gfx_request`.
     request_insert_all_gfx: bool,
     /// Status line from the last insert-all-GFX run, shown in the status bar.
-    insert_gfx_status:      Option<String>,
-    pending_close:          bool,
+    insert_gfx_status: Option<String>,
+    pending_close: bool,
 
     // Editor windows
-    show_level_header:        bool,
+    show_level_header: bool,
     show_secondary_entrances: bool,
-    show_palette_editor:      bool,
-    show_map16_editor:        bool,
+    show_palette_editor: bool,
+    show_map16_editor: bool,
     // Background tile map editor (Lunar Magic-style dedicated window)
-    show_bg_tilemap_editor:   bool,
-    bg_tool:                  bg_tilemap_editor::BgTileTool,
+    show_bg_tilemap_editor: bool,
+    bg_tool: bg_tilemap_editor::BgTileTool,
     /// Brush: Map16 block number within the current background page.
-    bg_selected_tile:         u8,
+    bg_selected_tile: u8,
     /// Background Map16 bank ("page") 0 or 1.
-    bg_page:                  u8,
-    bg_zoom:                  f32,
-    bg_show_grid:             bool,
+    bg_page: u8,
+    bg_zoom: f32,
+    bg_show_grid: bool,
     /// Selected rectangle in tilemap cells: (x, y, w, h).
-    bg_selection:             Option<(u32, u32, u32, u32)>,
-    bg_canvas_tex:            Option<egui::TextureHandle>,
-    bg_canvas_dirty:          bool,
-    bg_selector_tex:          Option<egui::TextureHandle>,
+    bg_selection: Option<(u32, u32, u32, u32)>,
+    bg_canvas_tex: Option<egui::TextureHandle>,
+    bg_canvas_dirty: bool,
+    bg_selector_tex: Option<egui::TextureHandle>,
     /// Cached BG Map16 blocks: 512 entries x 4 tile words (pages 0+1).
-    bg_block_words:           Vec<[u16; 4]>,
-    bg_status:                Option<String>,
-    bg_offset_open:           bool,
-    bg_offset_val:            i32,
-    bg_bank_open:             bool,
-    bg_bank_choice:           u8,
+    bg_block_words: Vec<[u16; 4]>,
+    bg_status: Option<String>,
+    bg_offset_open: bool,
+    bg_offset_val: i32,
+    bg_bank_open: bool,
+    bg_bank_choice: u8,
     /// Page the tiles were last rematched from; set by "Change Background
     /// Map16 Bank" so "Remap Background Tiles" can restore the graphics.
-    bg_prev_page:             Option<u8>,
-    bg_drag:                  Option<bg_tilemap_editor::BgDrag>,
+    bg_prev_page: Option<u8>,
+    bg_drag: Option<bg_tilemap_editor::BgDrag>,
 
     // Secondary entrance data (local mutable copy, 512 entries × 4 bytes)
-    secondary_entrance_data:     Vec<[u8; 4]>,
-    secondary_entrance_search:   String,
+    secondary_entrance_data: Vec<[u8; 4]>,
+    secondary_entrance_search: String,
     // LM v3.00 extended secondary-exit options (local mutable copy of the
     // editor-owned RATS block; indices 0..0x2000 options, 0x200..0x2000
     // extended entries, 0x100 OW teleport table).
-    secondary_exit_ext:          smwe_rom::level::secondary_entrance::SecondaryExitExtData,
-    secondary_exit_ext_dirty:    bool,
+    secondary_exit_ext: smwe_rom::level::secondary_entrance::SecondaryExitExtData,
+    secondary_exit_ext_dirty: bool,
     // LM v3.00 per-level main-entrance extras (SMWENTR1 RATS block). The
     // values live on `level_properties`; this flag tracks whether the RATS
     // block needs rewriting on save.
-    entrance_extras_dirty:       bool,
+    entrance_extras_dirty: bool,
     // Entrance selected for the extended-options panel (0x000..0x1FFF;
     // LM v2.50 type-full-values index combo).
     selected_secondary_entrance: u16,
     // Hex text of the "go to entrance" field.
-    se_goto_text:                String,
+    se_goto_text: String,
 
     // Palette editor (12 ABGR1555 colors per group, stored as raw u16).
     // Undoable so Ctrl+Z / Ctrl+Y and the Undo/Redo buttons work like
     // Lunar Magic v1.80's palette editors.
-    palettes:                   UndoableData<palette_editor::EditablePalettes>,
-    palette_dirty:              bool,
+    palettes: UndoableData<palette_editor::EditablePalettes>,
+    palette_dirty: bool,
     /// Which of the 24 shared palette rows (0–7 BG, 8–15 FG, 16–23 sprite)
     /// this tab has modified. The save path merges only dirty rows into the
     /// ROM (merge-on-save), so another tab's already-saved shared-palette
     /// edits are never clobbered by this tab writing back stale rows.
-    shared_rows_dirty:          [bool; 24],
+    shared_rows_dirty: [bool; 24],
     /// Status line for the palette file interchange buttons (shared-palette
     /// extract/insert, `.mw3` export/import, Snes9x savestate import,
     /// `.palmask` mask import).
-    palette_file_status:        Option<String>,
+    palette_file_status: Option<String>,
     /// Pending Snes9x-savestate palette import dialog (Lunar Magic v3.40
     /// parity): the parsed CGRAM plus the destination choice, shown until
     /// the user confirms or cancels.
-    snes9x_import:              Option<palette_editor::Snes9xImportDialog>,
+    snes9x_import: Option<palette_editor::Snes9xImportDialog>,
     /// Lunar Magic v2.40 `.palmask` support: the 257-word import selector.
     /// Default = everything enabled (Lunar Magic's transient-selector reset
     /// state), so imports are unmasked until the user edits or loads a mask.
-    palmask:                    crate::palmask::Palmask,
+    palmask: crate::palmask::Palmask,
     /// When set, clicking a palette swatch toggles its `.palmask`
     /// selection bit instead of selecting the swatch for color editing.
-    palmask_edit_mode:          bool,
+    palmask_edit_mode: bool,
     /// Status line for the `.palmask` mask buttons.
-    palmask_status:             Option<String>,
-    selected_palette_group:     u8,
-    selected_palette_idx:       usize,
+    palmask_status: Option<String>,
+    selected_palette_group: u8,
+    selected_palette_idx: usize,
     // Pre-drag snapshot for gesture-style color edits (see
     // palette_editor_window); one undo step is committed per drag.
-    palette_gesture_before:     Option<palette_editor::EditablePalettes>,
+    palette_gesture_before: Option<palette_editor::EditablePalettes>,
     // Hex RGB entry field state (Lunar Magic v3.50 parity: "a way to enter
     // RGB colors in hex format"). While the field is unfocused it is synced
     // to the selected swatch's current color; Enter/Apply parses `RRGGBB`
     // (optional leading `#`) as one undo step.
-    palette_hex_input:          String,
-    palette_hex_invalid:        bool,
+    palette_hex_input: String,
+    palette_hex_invalid: bool,
     // Lunar Magic v3.33 ExAnimation link: per-group CGRAM word addresses of
     // the three palette-editor rows, found by scanning the emulator's CGRAM
     // after level load (`scan_palette_cgram_bases`). `None` when the row
     // wasn't found there (custom palettes, animated regions).
-    palette_cgram_base:         [Option<u16>; 3],
+    palette_cgram_base: [Option<u16>; 3],
     // Status line for the ExAnimation palette link (copy-row confirmations,
     // destination selections).
-    palette_link_status:        Option<String>,
+    palette_link_status: Option<String>,
     // Per-level custom palette (Lunar Magic v3.30 "Auto-Enable custom
     // palette on edit" parity): local mutable copy of the editor-owned
     // RATS block. `custom_palette_enabled` tells whether the current level
     // edits its own private palette instead of the shared palette tables;
     // the level's entry is synced from `palettes` at save time, so undo /
     // redo and in-flight color drags stay consistent automatically.
-    custom_palettes:            smwe_rom::level::custom_palette::CustomPaletteData,
-    custom_palette_dirty:       bool,
-    custom_palette_enabled:     bool,
+    custom_palettes: smwe_rom::level::custom_palette::CustomPaletteData,
+    custom_palette_dirty: bool,
+    custom_palette_enabled: bool,
     // Lunar Magic v3.30 "Auto-Enable custom palette on edit": when set,
     // the first palette edit of the session enables the custom palette
     // automatically instead of editing the shared tables.
@@ -328,28 +328,28 @@ pub struct UiLevelEditor {
     // Map16 editor. Undoable so Ctrl+Z / Ctrl+Y work like Lunar Magic
     // v1.91's Map16 editor. Serialized sorted-by-key, so undo deltas are
     // deterministic (a HashMap's order is not).
-    map16_edits:                   UndoableData<map16_editor::EditableMap16Edits>,
+    map16_edits: UndoableData<map16_editor::EditableMap16Edits>,
     // Pre-drag snapshot for gesture-style tile-word edits; one undo step
     // is committed when the gesture ends.
-    map16_gesture_before:          Option<map16_editor::EditableMap16Edits>,
+    map16_gesture_before: Option<map16_editor::EditableMap16Edits>,
     // SNES address of each block's data. Vanilla entries are populated at
     // level load; Lunar Magic extended entries are resolved on demand.
-    map16_block_ptrs:              Vec<u32>,
+    map16_block_ptrs: Vec<u32>,
     selected_map16_block_for_edit: Option<u16>,
     // Pending "acts like" (act-as) edits: FG tile -> act-as tile.
-    map16_acts_edits:              HashMap<u16, u16>,
+    map16_acts_edits: HashMap<u16, u16>,
 
     // Sprite tweaker byte editor (global, per-sprite-ID behavior; shared across
     // every placement of that sprite, matching Lunar Magic's Sprite Header Editor)
-    sprite_tweakers:            smwe_rom::sprite_tweakers::SpriteTweakers,
-    sprite_tweakers_dirty:      bool,
+    sprite_tweakers: smwe_rom::sprite_tweakers::SpriteTweakers,
+    sprite_tweakers_dirty: bool,
     show_sprite_tweaker_editor: bool,
-    tweaker_editor_sprite_id:   u8,
+    tweaker_editor_sprite_id: u8,
 
     // GFX (ExGFX) editor: pending raw (uncompressed) tile bytes per file
     // number, applied to the ROM on save.
-    gfx_edits:           HashMap<usize, Vec<u8>>,
-    show_gfx_editor:     bool,
+    gfx_edits: HashMap<usize, Vec<u8>>,
+    show_gfx_editor: bool,
     gfx_editor_file_num: usize,
 
     // Per-level GFX slot browser (FG1/FG2/FG3/BG1 + SP1-SP4) cross-linked to
@@ -360,24 +360,24 @@ pub struct UiLevelEditor {
     // secondary header Layer 3 field + primary header priority bit, with a
     // WYSIWYG stripe preview and the per-level GFX bypass table.
     show_layer3_settings: bool,
-    layer3_dialog:        Option<layer3_settings::Layer3SettingsDialog>,
-    layer3_bypass:        smwe_rom::layer3::Layer3GfxBypass,
+    layer3_dialog: Option<layer3_settings::Layer3SettingsDialog>,
+    layer3_bypass: smwe_rom::layer3::Layer3GfxBypass,
 
     // True ExGFX support (LM v1.10/v1.60 parity): extra graphics files
     // (0x80+) plus the per-level Super GFX Bypass table. The in-memory
     // copies are authoritative during the session and are written back to
     // ROM by `save_to_rom` when dirty.
-    exgfx_data:           smwe_rom::exgfx::ExGfxData,
-    bypass_data:          smwe_rom::exgfx::BypassData,
-    exgfx_dirty:          bool,
-    bypass_dirty:         bool,
-    show_exgfx_manager:   bool,
-    show_gfx_bypass:      bool,
+    exgfx_data: smwe_rom::exgfx::ExGfxData,
+    bypass_data: smwe_rom::exgfx::BypassData,
+    exgfx_dirty: bool,
+    bypass_dirty: bool,
+    show_exgfx_manager: bool,
+    show_gfx_bypass: bool,
     /// Super GFX Bypass dialog working copy for the current level
     /// (FG1/FG2/FG3/BG1/SP1/SP2/SP3/SP4 slot values).
-    bypass_edit_slots:    [u16; smwe_rom::exgfx::BYPASS_SLOT_COUNT],
+    bypass_edit_slots: [u16; smwe_rom::exgfx::BYPASS_SLOT_COUNT],
     /// Level `bypass_edit_slots` was synced from; resync when it differs.
-    bypass_edit_level:    u16,
+    bypass_edit_level: u16,
     /// Pending ExGFX insert: raw .bin bytes + chosen file index + the
     /// descriptive suffix parsed from the file name (LM v3.70; None for
     /// strict `ExGFX###.bin` names).
@@ -385,171 +385,171 @@ pub struct UiLevelEditor {
     exgfx_manager_status: Option<String>,
     /// Per-user descriptive names for inserted ExGFX files (LM v3.70;
     /// editor metadata, never the ROM). Shown in the manager's file list.
-    exgfx_file_names:     ExGfxFileNames,
+    exgfx_file_names: ExGfxFileNames,
 
     // Music & time-limit bypass (LM v1.70/v3.32/v3.70 parity): per-level
     // header-music/time overrides in the editor-native SMWMUSBP RATS block.
     // The in-memory copy is authoritative during the session and is written
     // back to ROM by `save_to_rom` when dirty.
-    music_bypass_data:       smwe_rom::music_bypass::MusicBypassData,
-    music_bypass_dirty:      bool,
-    show_music_time_bypass:  bool,
+    music_bypass_data: smwe_rom::music_bypass::MusicBypassData,
+    music_bypass_dirty: bool,
+    show_music_time_bypass: bool,
     /// "Change Music & Time Limit Settings" dialog working copy for the
     /// current level.
-    music_bypass_edit:       music_time_bypass::MusicTimeBypassEdit,
+    music_bypass_edit: music_time_bypass::MusicTimeBypassEdit,
     /// Level `music_bypass_edit` was synced from; resync when it differs.
     music_bypass_edit_level: u16,
     /// Last dialog input error, shown until a field changes or Apply succeeds.
-    music_bypass_error:      Option<String>,
+    music_bypass_error: Option<String>,
 
     // 8x8 tile (pixel) editor: staged per-file working copies of the decoded
     // tiles (applied to the ROM on save via `gfx_edits`), plus the pixel
     // editor's working state.
-    show_tile_editor:         bool,
-    tile_editor_file_num:     usize,
-    tile_editor_palette:      usize,
-    tile_editor_selected:     usize,
-    tile_editor_pixels:       [u8; 64],
-    tile_editor_paint_color:  u8,
-    tile_editor_dirty:        bool,
-    tile_editor_staged:       HashMap<usize, Vec<smwe_rom::graphics::gfx_file::Tile>>,
-    tile_editor_grid_tex:     Option<egui::TextureHandle>,
-    tile_editor_grid_key:     (usize, usize, u64),
-    tile_editor_revision:     u64,
+    show_tile_editor: bool,
+    tile_editor_file_num: usize,
+    tile_editor_palette: usize,
+    tile_editor_selected: usize,
+    tile_editor_pixels: [u8; 64],
+    tile_editor_paint_color: u8,
+    tile_editor_dirty: bool,
+    tile_editor_staged: HashMap<usize, Vec<smwe_rom::graphics::gfx_file::Tile>>,
+    tile_editor_grid_tex: Option<egui::TextureHandle>,
+    tile_editor_grid_key: (usize, usize, u64),
+    tile_editor_revision: u64,
     tile_editor_handoff_note: Option<String>,
 
     // Message box (dialog text) editor: global, raw tile-index bytes.
-    message_boxes:           smwe_rom::message_boxes::MessageBoxes,
-    message_boxes_dirty:     bool,
-    show_message_editor:     bool,
+    message_boxes: smwe_rom::message_boxes::MessageBoxes,
+    message_boxes_dirty: bool,
+    show_message_editor: bool,
     message_editor_selected: usize,
     /// Cached `CODE_05B1BC` stripe capture for the selected message, run on a
     /// scratch CPU clone. Preview; the text uses `FontMap::real()`.
-    message_preview:         Option<smwe_emu::emu::MessageStripe>,
+    message_preview: Option<smwe_emu::emu::MessageStripe>,
     /// (message index, byte-hash) the stripe capture was built for.
-    message_preview_for:     Option<(usize, u64)>,
+    message_preview_for: Option<(usize, u64)>,
     /// Cached decompressed GFX2A message font (128 2bpp tiles) for raster preview.
-    message_font:            Option<Vec<Box<[u8]>>>,
+    message_font: Option<Vec<Box<[u8]>>>,
     /// Cached raster texture for the selected message's 8×18 grid.
-    message_raster_texture:  Option<egui::TextureHandle>,
+    message_raster_texture: Option<egui::TextureHandle>,
     /// (message index, byte-hash) the raster texture was built for.
-    message_raster_for:      Option<(usize, u64)>,
+    message_raster_for: Option<(usize, u64)>,
     /// Per-message byte budgets for the editable text field: each message's
     /// vanilla length, captured at load. The 22-message blob isn't
     /// repointable, so no message may grow past its original span.
-    message_budgets:         Vec<usize>,
+    message_budgets: Vec<usize>,
     /// Editable-text buffer for the selected message (decoded via
     /// `font_map::decode_editable_text`; `\n` = line break).
-    message_text_edit:       String,
+    message_text_edit: String,
     /// Which message `message_text_edit` is synced to.
-    message_text_for:        Option<usize>,
+    message_text_for: Option<usize>,
     /// Lunar Magic v3.40 custom table file (.lmtbl) for the message box
     /// editor; `None` = the built-in message font map.
-    message_table:           Option<smwe_rom::table_file::Table>,
+    message_table: Option<smwe_rom::table_file::Table>,
     /// File name of the loaded message table, for display.
-    message_table_name:      Option<String>,
+    message_table_name: Option<String>,
     /// Last message-table load failure / parse warnings, shown under the
     /// Load button.
-    message_table_error:     Option<String>,
+    message_table_error: Option<String>,
 
     // Boss sequence text editor (global, fixed-size stripe blobs in bank $0C).
-    boss_text:                smwe_rom::boss_text::BossText,
-    boss_text_dirty:          bool,
-    show_boss_text_editor:    bool,
-    boss_text_boss:           usize,
-    boss_text_msg:            usize,
-    boss_text_edit:           String,
+    boss_text: smwe_rom::boss_text::BossText,
+    boss_text_dirty: bool,
+    show_boss_text_editor: bool,
+    boss_text_boss: usize,
+    boss_text_msg: usize,
+    boss_text_edit: String,
     /// (boss, msg, tile-hash) the text buffer is synced to.
-    boss_text_edit_for:       Option<(usize, usize, u64)>,
-    boss_text_error:          Option<String>,
+    boss_text_edit_for: Option<(usize, usize, u64)>,
+    boss_text_error: Option<String>,
     /// Lunar Magic v3.40 custom table file (.lmtbl) for the boss sequence
     /// text editor; `None` = the built-in boss font map.
-    boss_table:               Option<smwe_rom::table_file::Table>,
+    boss_table: Option<smwe_rom::table_file::Table>,
     /// File name of the loaded boss table, for display.
-    boss_table_name:          Option<String>,
+    boss_table_name: Option<String>,
     /// Last boss-table load failure / parse warnings, shown under the Load
     /// button.
-    boss_table_error:         Option<String>,
+    boss_table_error: Option<String>,
     /// Cached raster texture for the selected message's tile strip.
     boss_text_raster_texture: Option<egui::TextureHandle>,
     /// (boss, msg, tile-hash) the raster texture was built for.
-    boss_text_raster_for:     Option<(usize, usize, u64)>,
+    boss_text_raster_for: Option<(usize, usize, u64)>,
     /// Hash of the message bytes the text buffer was last synced from (or
     /// successfully applied to); a mismatch means the raw byte grid changed
     /// the bytes and the text must be re-decoded.
-    message_text_bytes_hash:  u64,
+    message_text_bytes_hash: u64,
     /// Last text→bytes encode failure, shown under the text field.
-    message_text_error:       Option<String>,
+    message_text_error: Option<String>,
     /// ROM-wide cross-reference search ("find all references") window.
-    show_xref_search:         bool,
-    xref_search:              XrefSearchState,
+    show_xref_search: bool,
+    xref_search: XrefSearchState,
 
     // Edit Manual dialog (Lunar Magic v1.91: raw object/sprite byte editing).
-    show_edit_manual:   bool,
+    show_edit_manual: bool,
     edit_manual_target: Option<edit_manual_dialog::EditManualTarget>,
-    edit_manual_bytes:  [String; 3],
-    edit_manual_error:  Option<String>,
+    edit_manual_bytes: [String; 3],
+    edit_manual_error: Option<String>,
 
     // Custom Collections of Objects (Lunar Magic v3.60): per-user named
     // groups of custom extended objects. Editor configuration, not ROM
     // data — persisted to the platform config dir as JSON on every change.
     show_custom_collections: bool,
-    custom_collections:      crate::custom_collections::CustomCollections,
+    custom_collections: crate::custom_collections::CustomCollections,
     /// Selected collection in the manager window.
-    cc_selected:             Option<usize>,
-    cc_new_collection_name:  String,
-    cc_rename_mode:          bool,
-    cc_rename_buf:           String,
-    cc_new_entry_name:       String,
-    cc_new_entry_id:         String,
+    cc_selected: Option<usize>,
+    cc_new_collection_name: String,
+    cc_rename_mode: bool,
+    cc_rename_buf: String,
+    cc_new_entry_name: String,
+    cc_new_entry_id: String,
     /// (collection, entry) being edited inline, with its text buffers.
-    cc_edit_entry:           Option<(usize, usize)>,
-    cc_edit_name:            String,
-    cc_edit_id:              String,
-    cc_status:               Option<String>,
+    cc_edit_entry: Option<(usize, usize)>,
+    cc_edit_name: String,
+    cc_edit_id: String,
+    cc_status: Option<String>,
     /// (collection, entry) armed for canvas placement in Draw mode; the next
     /// click places the custom extended object instead of the paint block.
-    draw_custom_entry:       Option<(usize, usize)>,
+    draw_custom_entry: Option<(usize, usize)>,
 
     // Custom object tooltips (Lunar Magic v3.60: user-settable tooltip text
     // for objects). Per-user store — never written to the ROM.
-    custom_tooltips:      crate::custom_tooltips::CustomTooltips,
+    custom_tooltips: crate::custom_tooltips::CustomTooltips,
     show_custom_tooltips: bool,
-    tooltip_kind:         crate::custom_tooltips::ObjectKind,
-    tooltip_selected_id:  u8,
-    tooltip_edit_text:    String,
-    tooltip_search:       String,
+    tooltip_kind: crate::custom_tooltips::ObjectKind,
+    tooltip_selected_id: u8,
+    tooltip_edit_text: String,
+    tooltip_search: String,
 
     // ExAnimation (custom per-level tile/palette animation) editor.
-    exanimation:             smwe_rom::exanimation::ExAnimationData,
-    exanimation_dirty:       bool,
+    exanimation: smwe_rom::exanimation::ExAnimationData,
+    exanimation_dirty: bool,
     show_exanimation_editor: bool,
 
     // Sprite header editor ("Change Properties in Sprite Header", LM v3.00).
     show_sprite_header_editor: bool,
     /// Working copy of the 1-byte sprite header (sprite memory / buoyancy /
     /// Layer 2 interaction).
-    sprite_header_edit:        smwe_rom::level::headers::SpriteHeader,
+    sprite_header_edit: smwe_rom::level::headers::SpriteHeader,
     /// Session-authoritative header bytes for levels edited in the dialog.
     /// `self.rom` is never refreshed after a save, so `load_level` prefers
     /// this map over the stale parse — otherwise a second edit after a save
     /// would silently revert the first.
-    sprite_header_edits:       HashMap<u16, smwe_rom::level::headers::SpriteHeader>,
+    sprite_header_edits: HashMap<u16, smwe_rom::level::headers::SpriteHeader>,
     /// Working copy of the LM 3.00 per-level options (editor-native
     /// `sprite_header_ext` RATS block). Session-authoritative like the
     /// ExAnimation working copy: synced once from the ROM at construction,
     /// never re-read from the (post-save stale) `self.rom`.
-    sprite_header_ext:         smwe_rom::level::sprite_header_ext::SpriteHeaderExtData,
-    sprite_header_dirty:       bool,
+    sprite_header_ext: smwe_rom::level::sprite_header_ext::SpriteHeaderExtData,
+    sprite_header_dirty: bool,
     /// Whether the user touched any LM 3.40 scroll-extension control
     /// (Separate H/V, H/V scroll, Auto-Set Screens) since the level was
     /// loaded. The `$06FA00` table is only installed on ROMs that lack it when
     /// this is set — vanilla ROMs keep `$FF` and are never auto-resized
     /// behind the user's back.
-    scroll_ext_dirty:          bool,
+    scroll_ext_dirty: bool,
 
     /// Dialog state for the shared "ExAnimated Frames" window.
-    exanim_dialog:         crate::ui::exanimation_dialog::ExAnimDialog,
+    exanim_dialog: crate::ui::exanimation_dialog::ExAnimDialog,
     /// Clean post-load VRAM snapshot the tile browser decodes from.
     exanimation_base_vram: Vec<u8>,
 
@@ -557,88 +557,88 @@ pub struct UiLevelEditor {
     // parity): per-level objects, undoable, stamped into the WRAM block map
     // on load and after every edit. Distinct from vanilla objects — saved
     // to the editor-native RATS block, never the object stream.
-    direct_map16:          UndoableData<EditableDirectMap16>,
-    dm16_dirty:            bool,
+    direct_map16: UndoableData<EditableDirectMap16>,
+    dm16_dirty: bool,
     /// Vanilla (DM16-free) layer-1 block map snapshot: `dm16_base_lo/hi[i]`
     /// mirror the WRAM bytes at 0x7EC800/0x7FC800 taken right after level
     /// decompression, kept in sync with every vanilla `set_block_id_at`
     /// write. `rerasterize_dm16` restores from it, so vanilla tiles hidden
     /// under DM16 objects are never lost on DM16 edit/undo/redo/delete.
-    dm16_base_lo:          Vec<u8>,
-    dm16_base_hi:          Vec<u8>,
+    dm16_base_lo: Vec<u8>,
+    dm16_base_hi: Vec<u8>,
     selected_dm16_indices: HashSet<usize>,
     /// Redo routing: true when the last undo targeted the DM16 layer (any
     /// selection change or edit elsewhere disarms it).
-    last_undo_was_dm16:    bool,
+    last_undo_was_dm16: bool,
     /// "Add Objects / Direct Map16" window visibility.
-    dm16_add_open:         bool,
+    dm16_add_open: bool,
     /// Selected rectangle in the Map16 picker: (block_x, block_y, w, h).
-    dm16_selection:        Option<(u32, u32, u32, u32)>,
+    dm16_selection: Option<(u32, u32, u32, u32)>,
     /// In-progress drag on the Add Objects Map16 grid (start block).
-    dm16_sel_drag_start:   Option<(u32, u32)>,
+    dm16_sel_drag_start: Option<(u32, u32)>,
     /// Armed placement: next canvas click drops this pattern as one object.
-    dm16_placing:          Option<Dm16Placement>,
+    dm16_placing: Option<Dm16Placement>,
     /// Conditional Direct Map16 dialog: index of the object being edited.
-    dm16_cond_open:        Option<usize>,
+    dm16_cond_open: Option<usize>,
     /// Conditional dialog fields: RAM address + bit (8 = nonzero byte).
-    dm16_cond_addr:        u32,
-    dm16_cond_bit:         i32,
+    dm16_cond_addr: u32,
+    dm16_cond_bit: i32,
     /// Remap Direct Map16 dialog visibility + rows of (old, new) tile IDs.
-    dm16_remap_open:       bool,
-    dm16_remap_rows:       Vec<(u32, u32)>,
+    dm16_remap_open: bool,
+    dm16_remap_rows: Vec<(u32, u32)>,
     /// Status line for Direct Map16 actions (surfaced via the MWL status line).
-    dm16_status:           Option<String>,
+    dm16_status: Option<String>,
 
     // Title screen / ending credits fixed-location data.
-    title_credits:             smwe_rom::title_credits::TitleCreditsData,
-    title_credits_dirty:       bool,
+    title_credits: smwe_rom::title_credits::TitleCreditsData,
+    title_credits_dirty: bool,
     show_title_credits_editor: bool,
     /// Last title-moves export/import status: (is_error, message).
-    title_moves_msg:           Option<(bool, String)>,
-    credits_editor_selected:   usize,
+    title_moves_msg: Option<(bool, String)>,
+    credits_editor_selected: usize,
     // Credits WYSIWYG editor: per-scene L3 text grid, preserved non-L3
     // commands, and render cache. The grid is 64x64 but only rows
     // CREDITS_L3_FIRST_ROW..=CREDITS_L3_LAST_ROW are editable.
-    credits_grid:              Option<smwe_rom::title_stripe::TitleTileGrid>,
-    credits_non_l3:            Vec<smwe_rom::title_stripe::TitleStripeCommand>,
-    credits_grid_tex:          Option<egui::TextureHandle>,
-    credits_grid_for_scene:    Option<usize>,
-    credits_grid_error:        Option<String>,
-    credits_gfx2f_tiles:       Option<Vec<smwe_rom::graphics::gfx_file::Tile>>,
+    credits_grid: Option<smwe_rom::title_stripe::TitleTileGrid>,
+    credits_non_l3: Vec<smwe_rom::title_stripe::TitleStripeCommand>,
+    credits_grid_tex: Option<egui::TextureHandle>,
+    credits_grid_for_scene: Option<usize>,
+    credits_grid_error: Option<String>,
+    credits_gfx2f_tiles: Option<Vec<smwe_rom::graphics::gfx_file::Tile>>,
     // Title screen WYSIWYG stripe editor: parsed 64x64 tile grid, its
     // rendered preview, and the VRAM/CGRAM snapshots the preview is drawn
     // from (captured from a scratch CPU running the real title init).
-    title_grid:                Option<smwe_rom::title_stripe::TitleTileGrid>,
-    title_grid_tex:            Option<egui::TextureHandle>,
-    title_grid_vram:           Option<Vec<u8>>,
-    title_grid_cgram:          Option<Vec<u8>>,
+    title_grid: Option<smwe_rom::title_stripe::TitleTileGrid>,
+    title_grid_tex: Option<egui::TextureHandle>,
+    title_grid_vram: Option<Vec<u8>>,
+    title_grid_cgram: Option<Vec<u8>>,
     title_grid_for_stripe_len: Option<usize>,
-    title_selected_cell:       Option<(usize, usize)>,
-    title_paint_word:          u16,
-    title_grid_error:          Option<String>,
+    title_selected_cell: Option<(usize, usize)>,
+    title_paint_word: u16,
+    title_grid_error: Option<String>,
     // Player-select menu stripe (composited over the logo grid). The menu
     // owns rows MENU_FIRST_ROW..=MENU_LAST_ROW; its RLE clear commands are
     // preserved verbatim and not editable.
-    menu_grid:                 Option<smwe_rom::title_stripe::TitleTileGrid>,
-    menu_clears:               Vec<smwe_rom::title_stripe::TitleStripeCommand>,
-    menu_grid_for_stripe_len:  Option<usize>,
+    menu_grid: Option<smwe_rom::title_stripe::TitleTileGrid>,
+    menu_clears: Vec<smwe_rom::title_stripe::TitleStripeCommand>,
+    menu_grid_for_stripe_len: Option<usize>,
 
     // Lunar Magic `.mwl` level import/export.
-    rom_path:   PathBuf,
+    rom_path: PathBuf,
     mwl_status: Option<String>,
 
     // Map16 page import/export.
-    map16_file_status:   Option<String>,
+    map16_file_status: Option<String>,
     // Page selector: FG or BG, page 0x00-0x7F (0x00/0x01 vanilla, 0x02+
     // Lunar Magic expanded pages).
-    map16_page_fg:       bool,
-    map16_page:          u8,
-    map16_tileset_idx:   usize,
+    map16_page_fg: bool,
+    map16_page: u8,
+    map16_tileset_idx: usize,
     // "Remap act-as…" dialog state.
-    map16_remap_open:    bool,
-    map16_remap_mode_g:  bool, // true = remap references (G), false = assign range from base (R)
-    map16_remap_src:     String,
-    map16_remap_ref:     String,
+    map16_remap_open: bool,
+    map16_remap_mode_g: bool, // true = remap references (G), false = assign range from base (R)
+    map16_remap_src: String,
+    map16_remap_ref: String,
     map16_remap_preview: Option<String>,
 }
 
@@ -648,7 +648,7 @@ impl UiLevelEditor {
 
         let raw = std::fs::read(&rom_path)
             .map_err(|e| anyhow::anyhow!("Cannot read ROM for emulator at {}: {e}", rom_path.display()))?;
-        let rom_bytes = if raw.len() % 0x400 == 0x200 { raw[0x200..].to_vec() } else { raw };
+        let rom_bytes = raw[smwe_rom::rom_expansion::smc_header_offset(&raw)..].to_vec();
         // Per-level Layer 3 GFX bypass table (RATS L3BP block), if the ROM has one.
         let layer3_bypass = smwe_rom::layer3::Layer3GfxBypass::load(&rom_bytes);
         let mut emu_rom = EmuRom::new(rom_bytes);
@@ -980,10 +980,10 @@ impl UiLevelEditor {
             auto_screens::scroll_ext_installs(p.layer2_scroll_ext_raw, p.layer2_scroll_separate, self.scroll_ext_dirty);
         if install {
             Layer2ScrollExt {
-                separate:         p.layer2_scroll_separate,
-                h_auto:           p.layer2_hscroll_auto,
+                separate: p.layer2_scroll_separate,
+                h_auto: p.layer2_hscroll_auto,
                 auto_set_screens: p.layer2_auto_set_screens,
-                vscroll:          p.layer2_vscroll,
+                vscroll: p.layer2_vscroll,
             }
             .encode()
         } else {
@@ -1042,10 +1042,10 @@ impl DockableEditorTool for UiLevelEditor {
         self.title_credits_editor_window(&ctx);
         self.bg_tilemap_editor_window(&ctx);
         // Lunar Magic-style top toolbar + bottom status bar wrap the editor.
-        TopBottomPanel::top("level_editor.toolbar").show_inside(ui, |ui| self.toolbar(ui));
-        TopBottomPanel::bottom("level_editor.status").show_inside(ui, |ui| self.status_bar(ui));
-        SidePanel::left("level_editor.left_panel").resizable(false).show_inside(ui, |ui| self.left_panel(ui));
-        CentralPanel::default().frame(Frame::NONE.inner_margin(0.)).show_inside(ui, |ui| self.central_panel(ui));
+        Panel::top("level_editor.toolbar").show(ui, |ui| self.toolbar(ui));
+        Panel::bottom("level_editor.status").show(ui, |ui| self.status_bar(ui));
+        Panel::left("level_editor.left_panel").resizable(false).show(ui, |ui| self.left_panel(ui));
+        CentralPanel::default().frame(Frame::NONE.inner_margin(0.)).show(ui, |ui| self.central_panel(ui));
     }
 
     fn title(&self) -> WidgetText {
@@ -1507,12 +1507,15 @@ impl DockableEditorTool for UiLevelEditor {
                 Err(e) => anyhow::bail!("Entrance-extras read failed: {e}"),
             };
             let p = &self.level_properties;
-            merged.set(self.level_num, LevelEntranceExtras {
-                face_left:              p.face_left,
-                new_fg_bg_init:         p.new_fg_bg_init,
-                bg_relative_to_fg_only: p.bg_relative_to_fg_only,
-                bg_height:              p.bg_height,
-            });
+            merged.set(
+                self.level_num,
+                LevelEntranceExtras {
+                    face_left: p.face_left,
+                    new_fg_bg_init: p.new_fg_bg_init,
+                    bg_relative_to_fg_only: p.bg_relative_to_fg_only,
+                    bg_height: p.bg_height,
+                },
+            );
             merged
                 .write_to_rom(rom_bytes, header_offset)
                 .map_err(|e| anyhow::anyhow!("Entrance-extras write failed: {e}"))?;
@@ -1971,7 +1974,7 @@ impl DockableEditorTool for UiLevelEditor {
     /// the renderer + tile pickers — the same tail as a fresh `load_level`,
     /// without touching WRAM block maps, CGRAM, or any unsaved edits.
     fn reload_graphics_from_rom(&mut self, rom_bytes: &[u8]) -> Option<String> {
-        let body = if rom_bytes.len() % 0x400 == 0x200 { &rom_bytes[0x200..] } else { rom_bytes };
+        let body = &rom_bytes[smwe_rom::rom_expansion::smc_header_offset(rom_bytes)..];
         let mut emu_rom = EmuRom::new(body.to_vec());
         emu_rom.load_symbols(include_str!("../../../../symbols/SMW_U.sym"));
         self.cpu.mem.cart = Arc::new(emu_rom);
@@ -2097,13 +2100,7 @@ impl UiLevelEditor {
         // Raw ROM bytes for the Layer3 tables (header-stripped, like the emu ROM).
         // We re-read the file here; the dialog only needs the tables.
         let rom_bytes = match std::fs::read(&self.rom_path) {
-            Ok(raw) => {
-                if raw.len() % 0x400 == 0x200 {
-                    raw[0x200..].to_vec()
-                } else {
-                    raw
-                }
-            }
+            Ok(raw) => raw[smwe_rom::rom_expansion::smc_header_offset(&raw)..].to_vec(),
             Err(_) => Vec::new(),
         };
         let tileset = self.level_properties.fg_bg_gfx;

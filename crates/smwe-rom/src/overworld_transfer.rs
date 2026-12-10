@@ -48,42 +48,16 @@ use crate::{
     internal_header::RomInternalHeader,
     level::secondary_entrance::{SecExitExtError, SecondaryExitExtData},
     message_boxes::{
-        MessageBoxes,
-        MESSAGE_BOXES_MAX_SIZE,
-        MESSAGE_BOXES_SNES,
-        MESSAGE_POINTER_COUNT,
-        MESSAGE_POINTER_TABLE_SNES,
+        MessageBoxes, MESSAGE_BOXES_MAX_SIZE, MESSAGE_BOXES_SNES, MESSAGE_POINTER_COUNT, MESSAGE_POINTER_TABLE_SNES,
     },
     overworld::{
-        self,
-        event_ownership::EventOwnership,
-        level_names,
-        reveal_list::RevealTileList,
-        secret_exits,
-        sprites as ow_sprites,
-        start_positions::OverworldStartPositions,
-        submap_music::SubmapMusic,
-        write_overworld_l2_stream,
-        OverworldData,
-        OverworldEvents,
-        LEVEL_NUMBER_PATCH_OPERAND_SNES,
-        OWL1_TILE_DATA_SIZE,
-        OWL1_TILE_DATA_SNES,
-        OW_EVENT_COUNT,
-        OW_EVENT_REVEAL_COUNT,
-        OW_EVENT_TILEMAP_DECODED_LEN,
-        OW_EVENT_TILEMAP_PROP_SNES,
-        OW_EVENT_TILE_OFFSET_SNES,
-        OW_L2_EVENT_BOUNDARIES_SNES,
-        OW_L2_EVENT_BOUNDARY_COUNT,
-        OW_L2_EVENT_ENTRY_COUNT,
-        OW_L2_EVENT_ENTRY_SIZE,
-        OW_L2_EVENT_TABLE_SNES,
-        OW_SILENT_EVENT_COUNT,
-        OW_SILENT_EVENT_DATA_SNES,
-        OW_SILENT_EVENT_DEST_SNES,
-        OW_SILENT_EVENT_FLAGS_SNES,
-        OW_SILENT_EVENT_LIST_SNES,
+        self, event_ownership::EventOwnership, level_names, reveal_list::RevealTileList, secret_exits,
+        sprites as ow_sprites, start_positions::OverworldStartPositions, submap_music::SubmapMusic,
+        write_overworld_l2_stream, OverworldData, OverworldEvents, LEVEL_NUMBER_PATCH_OPERAND_SNES,
+        OWL1_TILE_DATA_SIZE, OWL1_TILE_DATA_SNES, OW_EVENT_COUNT, OW_EVENT_REVEAL_COUNT, OW_EVENT_TILEMAP_DECODED_LEN,
+        OW_EVENT_TILEMAP_PROP_SNES, OW_EVENT_TILE_OFFSET_SNES, OW_L2_EVENT_BOUNDARIES_SNES, OW_L2_EVENT_BOUNDARY_COUNT,
+        OW_L2_EVENT_ENTRY_COUNT, OW_L2_EVENT_ENTRY_SIZE, OW_L2_EVENT_TABLE_SNES, OW_SILENT_EVENT_COUNT,
+        OW_SILENT_EVENT_DATA_SNES, OW_SILENT_EVENT_DEST_SNES, OW_SILENT_EVENT_FLAGS_SNES, OW_SILENT_EVENT_LIST_SNES,
     },
     rom_expansion::{expand_rom, rewrite_checksum, EXPANSION_TARGETS},
     snes_utils::{
@@ -97,7 +71,7 @@ use crate::{
 /// One transferred domain, for the result report.
 pub struct TransferSection {
     /// Short domain name, e.g. `"Overworld tilemaps"`.
-    pub name:   &'static str,
+    pub name: &'static str,
     /// Human-readable detail, e.g. `"L1 0x800 B + L2 RLE2 streams"`.
     pub detail: String,
 }
@@ -108,12 +82,12 @@ pub struct TransferOutcome {
     /// repaired checksum. Same SMC-header presence as the input destination.
     pub dest_bytes: Vec<u8>,
     /// What was transferred.
-    pub report:     TransferReport,
+    pub report: TransferReport,
 }
 
 /// Human-readable summary of a transfer.
 pub struct TransferReport {
-    pub sections:      Vec<TransferSection>,
+    pub sections: Vec<TransferSection>,
     /// True when the destination was expanded 512 KiB → 1 MiB first.
     pub dest_expanded: bool,
 }
@@ -153,8 +127,8 @@ pub fn transfer_overworld(source_image: &[u8], dest_image: &[u8]) -> anyhow::Res
         anyhow::bail!("Source and destination are the same image; refusing to copy a ROM onto itself");
     }
 
-    let src_header = header_offset(source_image);
-    let mut dst_header = header_offset(dest_image);
+    let src_header = crate::rom_expansion::smc_header_offset(source_image);
+    let mut dst_header = crate::rom_expansion::smc_header_offset(dest_image);
 
     // Both sides must be plausible ROM images; the destination must actually
     // be a Super Mario World ROM (we are about to rewrite its overworld).
@@ -180,7 +154,7 @@ pub fn transfer_overworld(source_image: &[u8], dest_image: &[u8]) -> anyhow::Res
         )
         .map_err(|e| anyhow::anyhow!("Could not expand destination ROM to 1 MiB: {e}"))?;
         dest_bytes = smc.into_iter().chain(expanded.bytes().iter().copied()).collect();
-        dst_header = header_offset(&dest_bytes);
+        dst_header = crate::rom_expansion::smc_header_offset(&dest_bytes);
         dest_expanded = true;
     }
 
@@ -210,10 +184,6 @@ pub fn transfer_overworld(source_image: &[u8], dest_image: &[u8]) -> anyhow::Res
     new_bytes.extend_from_slice(&body);
 
     Ok(TransferOutcome { dest_bytes: new_bytes, report: TransferReport { sections, dest_expanded } })
-}
-
-fn header_offset(image: &[u8]) -> usize {
-    usize::from(image.len() % 0x400 == 0x200) * 0x200
 }
 
 /// PC file range for `[snes, snes + len)` plus the SMC header offset,
@@ -566,7 +536,7 @@ fn transfer_editor_blocks(
 
     // Secret exits: only when the source actually has settings; an empty
     // write would erase the destination's block.
-    let secret = secret_exits::parse_secret_exits(src, header_offset(src));
+    let secret = secret_exits::parse_secret_exits(src, crate::rom_expansion::smc_header_offset(src));
     if !secret.entries.is_empty() {
         secret_exits::write_secret_exits(&secret, dst, dst_header)
             .map_err(|e| anyhow::anyhow!("destination secret exits: {e}"))?;
@@ -899,15 +869,15 @@ mod tests {
         {
             let mut data = ExAnimationData::parse(&src).unwrap_or_default();
             data.overworld = crate::exanimation::ExAnimation {
-                frames:           vec![ExAnimFrame {
-                    kind:            ExAnimFrameKind::Line8x8,
-                    dest:            0x6000,
-                    speed:           4,
-                    trigger:         ExAnimTrigger::Always,
-                    trigger_num:     0,
-                    frames:          2,
+                frames: vec![ExAnimFrame {
+                    kind: ExAnimFrameKind::Line8x8,
+                    dest: 0x6000,
+                    speed: 4,
+                    trigger: ExAnimTrigger::Always,
+                    trigger_num: 0,
+                    frames: 2,
                     units_per_frame: 1,
-                    payload:         vec![0x0100, 0x0200],
+                    payload: vec![0x0100, 0x0200],
                 }],
                 disable_original: false,
             };
@@ -955,7 +925,8 @@ mod tests {
         let music = SubmapMusic::parse(out, header_offset).unwrap();
         assert_eq!(music.tracks[0], 5);
         let names =
-            level_names::decode_all(out, header_offset, level_names::is_patch_applied(out, header_offset), true).unwrap();
+            level_names::decode_all(out, header_offset, level_names::is_patch_applied(out, header_offset), true)
+                .unwrap();
         assert_eq!(names[0].trim_end(), "TRANSFER TEST");
         let pos = OverworldStartPositions::parse(out, header_offset).unwrap();
         assert_eq!(pos.mario.tile_x, 0x1234);

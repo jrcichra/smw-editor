@@ -1,0 +1,12 @@
+# Limit how many cargo jobs run at once.
+#
+# This workspace's dev binaries are large (the biggest is ~635 MB) because the
+# dependency tree is wide — image, zstd, eframe/egui, glow, winit. Linking one
+# of those with full debug info takes roughly 1-2 GB of RAM. On a 12-core,
+# 8 GB machine cargo's default is 12 parallel jobs, so `cargo test --workspace`
+# asks for far more memory than exists while linking the test binaries, and the
+# machine thrashes instead of building.
+#
+# Override per machine with `CARGO_BUILD_JOBS=8 cargo test` if you have the RAM.
+[build]
+jobs = 3

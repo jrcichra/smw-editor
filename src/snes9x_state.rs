@@ -111,7 +111,7 @@ impl std::error::Error for Snes9xStateError {}
 pub struct Snes9xCgram {
     /// The 256 SNES 15-bit BGR color words of the `PPU` block's `CGDATA`
     /// field.
-    pub colors:  [u16; CGRAM_COLORS],
+    pub colors: [u16; CGRAM_COLORS],
     /// Snapshot version from the file header.
     pub version: u32,
 }

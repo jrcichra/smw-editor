@@ -11,9 +11,9 @@ rust-version = "1.81"
 [dependencies]
 smwe-math = { path = "../smwe-math" }
 
-emath = "0.31.1"
-epaint = "0.31.1"
-egui_glow = "0.31.1"
+emath = "0.38.0"
+epaint = "0.38.0"
+egui_glow = "0.38.0"
 itertools = "0.12"
 log = "0.4"
 thiserror = "1.0"

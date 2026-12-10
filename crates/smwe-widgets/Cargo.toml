@@ -12,9 +12,9 @@ rust-version = "1.81"
 smwe-render = { path = "../smwe-render" }
 
 anyhow = "1.0"
-egui = "0.31.1"
-egui_glow = "0.31.1"
-egui-phosphor = "0.9.0"
-glow = "0.16"
+egui = "0.38.0"
+egui_glow = "0.38.0"
+egui-phosphor = "0.15.0"
+glow = "0.17"
 itertools = "0.12"
 thiserror = "1.0"

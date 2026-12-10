@@ -1,20 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use egui::{
-    vec2,
-    Align2,
-    Color32,
-    CornerRadius,
-    Event,
-    FontId,
-    Key,
-    PaintCallback,
-    Rect,
-    Sense,
-    Stroke,
-    StrokeKind,
-    Ui,
-    Vec2,
+    vec2, Align2, Color32, CornerRadius, Event, FontId, Key, PaintCallback, Rect, Sense, Stroke, StrokeKind, Ui, Vec2,
 };
 use egui_glow::CallbackFn;
 
@@ -62,7 +49,7 @@ impl UiLevelEditor {
 
         // ── Scroll-to-zoom ────────────────────────────────────
         let zoom_delta = ui.input(|i| i.zoom_delta());
-        let wheel_delta = ui.input(|i| i.raw_scroll_delta.y);
+        let wheel_delta = ui.input(|i| i.smooth_scroll_delta.y);
         if resp.contains_pointer() {
             let factor = if (zoom_delta - 1.0).abs() > f32::EPSILON {
                 zoom_delta
@@ -135,7 +122,7 @@ impl UiLevelEditor {
             let gl_offset = self.offset;
             let gl_zoom = z * ppp;
             ui.painter().add(PaintCallback {
-                rect:     view_rect,
+                rect: view_rect,
                 callback: Arc::new(CallbackFn::new(move |_info, painter| {
                     let mut r = level_renderer.lock().expect("Cannot lock level_renderer");
                     r.set_offset(gl_offset);

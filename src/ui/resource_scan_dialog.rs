@@ -33,8 +33,8 @@ enum ResourceScanMsg {
 }
 
 struct RunningScan {
-    rx:      Receiver<ResourceScanMsg>,
-    cancel:  Arc<AtomicBool>,
+    rx: Receiver<ResourceScanMsg>,
+    cancel: Arc<AtomicBool>,
     scanned: u32,
 }
 
@@ -139,32 +139,32 @@ fn save_report_to_file(report: &ResourceReport) -> Result<String, String> {
 /// State for the Tools > Analyze Resources in Levels window. Owned by
 /// [`UiMainWindow`].
 pub struct ResourceScanUi {
-    state:            ResourceScanState,
-    options:          ScanOptions,
-    view:             ScanView,
-    class:            ResourceClass,
-    filter:           String,
-    selected:         Option<ResourceKey>,
-    level_filter:     String,
+    state: ResourceScanState,
+    options: ScanOptions,
+    view: ScanView,
+    class: ResourceClass,
+    filter: String,
+    selected: Option<ResourceKey>,
+    level_filter: String,
     /// Consumed by the main window: jump this level open in the level editor.
     pub pending_jump: Option<u16>,
-    save_error:       Option<String>,
-    save_ok:          Option<String>,
+    save_error: Option<String>,
+    save_ok: Option<String>,
 }
 
 impl ResourceScanUi {
     pub fn new() -> Self {
         ResourceScanUi {
-            state:        ResourceScanState::Idle,
-            options:      ScanOptions::all(),
-            view:         ScanView::ByResource,
-            class:        ResourceClass::Music,
-            filter:       String::new(),
-            selected:     None,
+            state: ResourceScanState::Idle,
+            options: ScanOptions::all(),
+            view: ScanView::ByResource,
+            class: ResourceClass::Music,
+            filter: String::new(),
+            selected: None,
             level_filter: String::new(),
             pending_jump: None,
-            save_error:   None,
-            save_ok:      None,
+            save_error: None,
+            save_ok: None,
         }
     }
 

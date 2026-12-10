@@ -9,6 +9,35 @@ use smwe_emu::Cpu;
 
 // ── fonts ──────────────────────────────────────────────────────────────
 
+/// TrueType fonts the `render_*` binaries rasterise labels with, in order of
+/// preference. Each lists several locations because they differ by distro:
+/// Debian/Ubuntu ship DejaVu under `truetype/`, GNOME ships Adwaita, and a
+/// machine with neither would otherwise fail every one of those tools.
+pub const SANS_CANDIDATES: &[&str] = &[
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/Adwaita/AdwaitaSans-Regular.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans.ttf",
+];
+
+/// Bold sans face, for headings. The regular faces are the last resort: some
+/// installations ship a sans family with no bold weight at all (GNOME's
+/// Adwaita is one), and rendering a heading in the regular face beats
+/// refusing to produce the image.
+pub const SANS_BOLD_CANDIDATES: &[&str] = &[
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/Adwaita/AdwaitaSans-Bold.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/Adwaita/AdwaitaSans-Regular.ttf",
+];
+
+/// Monospace face, for hex dumps and addresses.
+pub const MONO_CANDIDATES: &[&str] = &[
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    "/usr/share/fonts/Adwaita/AdwaitaMono-Regular.ttf",
+    "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+];
+
 /// Load the first font file in `candidates` that exists (leaked for `'static`).
 pub fn load_font(candidates: &[&str]) -> anyhow::Result<FontRef<'static>> {
     for p in candidates {
@@ -38,9 +67,15 @@ pub fn draw_text(img: &mut RgbImage, font: &FontRef, text: &str, x: i32, y: i32,
                 let (px_x, px_y) = (bb.min.x as i32 + gx as i32, bb.min.y as i32 + gy as i32);
                 if px_x >= 0 && px_y >= 0 && (px_x as u32) < img.width() && (px_y as u32) < img.height() {
                     let d = img.get_pixel(px_x as u32, px_y as u32).0;
-                    let a = (v * 255.0) as u16;
+                    // Full coverage can round to exactly 256.0, which would
+                    // underflow the inverse below.
+                    let a = ((v * 255.0) as u16).min(255);
                     let mix = |s: u8, d: u8| ((s as u16 * a + d as u16 * (255 - a)) / 255) as u8;
-                    img.put_pixel(px_x as u32, px_y as u32, Rgb([mix(color[0], d[0]), mix(color[1], d[1]), mix(color[2], d[2])]));
+                    img.put_pixel(
+                        px_x as u32,
+                        px_y as u32,
+                        Rgb([mix(color[0], d[0]), mix(color[1], d[1]), mix(color[2], d[2])]),
+                    );
                 }
             });
         }
@@ -81,6 +116,73 @@ pub fn rect_border(img: &mut RgbImage, x: u32, y: u32, w: u32, h: u32, c: Rgb<u8
 
 /// Render one layer (`bg` = Layer 2/BG vs Layer 1) of a decompressed level
 /// into a raw RGB `pixels` buffer (`width` px wide).
+/// Screens of block data the game's WRAM layout reserves for a level mode.
+///
+/// This is a per-mode constant, used to find where layer 2's block map starts.
+/// It is NOT the level's length: a 4-screen level still reserves the full
+/// amount. Sizing a canvas with it pads every short level with empty screens,
+/// so `level_header` exists for that instead.
+pub fn wram_block_screens(vertical: bool, has_layer2: bool) -> u32 {
+    match (vertical, has_layer2) {
+        (false, false) => 0x20,
+        (true, false) => 0x1C,
+        (false, true) => 0x10,
+        (true, true) => 0x0E,
+    }
+}
+
+/// A level's primary-header fields the render paths need.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LevelHeader {
+    /// Screens the level actually spans (`level_length + 1`).
+    pub screens: u32,
+    /// Backdrop colour behind layers 1/2, resolved from the level's
+    /// back-area index the same way the editor's central panel does.
+    pub backdrop: [u8; 3],
+}
+
+/// SNES address of the ROM's eight per-level backdrop colours. Matches
+/// `BACK_AREA_COLORS` in `smwe_rom::graphics::palette`; the next table
+/// (`BG_PALETTES`) begins right after it, which pins the count at eight.
+const BACK_AREA_COLORS_SNES: u32 = 0x00B0A0;
+const BACK_AREA_COLOR_COUNT: u32 = 8;
+
+/// Read `level`'s primary header straight from a raw ROM image.
+///
+/// Returns `None` when the image is too small or the pointers are outside it,
+/// rather than panicking: this runs on user-supplied ROMs.
+pub fn level_header(rom_bytes: &[u8], level: u16) -> Option<LevelHeader> {
+    use smwe_rom::{
+        level::headers::PrimaryHeader,
+        snes_utils::addr::{AddrPc, AddrSnes},
+    };
+
+    let body = &rom_bytes[smwe_rom::rom_expansion::smc_header_offset(rom_bytes)..];
+    // Layer-1 pointer table: SNES $05E000, one 3-byte pointer per level.
+    let table_pc = AddrPc::try_from_lorom(AddrSnes(0x05E000)).ok()?.as_index();
+    let entry = table_pc + level as usize * 3;
+    if entry + 3 > body.len() {
+        return None;
+    }
+    let pointer = u32::from_le_bytes([body[entry], body[entry + 1], body[entry + 2], 0]);
+    let header_pc = AddrPc::try_from_lorom(AddrSnes(pointer)).ok()?.as_index();
+    if header_pc + smwe_rom::level::headers::PRIMARY_HEADER_SIZE > body.len() {
+        return None;
+    }
+    let header = PrimaryHeader::new(&body[header_pc..header_pc + smwe_rom::level::headers::PRIMARY_HEADER_SIZE]);
+    let index = header.back_area_color() as u32;
+    // Out-of-range indices fall back to the first entry rather than failing the
+    // whole render; the editor's own lookup does the same via `.copied()`.
+    let index = index.min(BACK_AREA_COLOR_COUNT - 1);
+    let addr = AddrPc::try_from_lorom(AddrSnes(BACK_AREA_COLORS_SNES + index * 2)).ok()?.as_index();
+    if addr + 2 > body.len() {
+        return None;
+    }
+    let raw = u16::from_le_bytes([body[addr], body[addr + 1]]);
+    let rgb = egui::Color32::from(smwe_render::color::Abgr1555(raw));
+    Some(LevelHeader { screens: header.level_length() as u32 + 1, backdrop: [rgb[0], rgb[1], rgb[2]] })
+}
+
 pub fn render_layer(cpu: &mut Cpu, bg: bool, width: u32, pixels: &mut [u8]) {
     let map16_bank = cpu.mem.cart.resolve("Map16Common").expect("Cannot resolve Map16Common") & 0xFF0000;
     // Resolve Map16 addresses on a scratch clone so the trampoline never
@@ -96,12 +198,7 @@ pub fn render_layer(cpu: &mut Cpu, bg: bool, width: u32, pixels: &mut [u8]) {
     let l2_renderers = [cpu.mem.cart.resolve("CODE_058B8D"), cpu.mem.cart.resolve("CODE_058C71")];
     let has_layer2 = l2_renderers.contains(&Some(renderer));
 
-    let scr_len = match (vertical, has_layer2) {
-        (false, false) => 0x20,
-        (true, false) => 0x1C,
-        (false, true) => 0x10,
-        (true, true) => 0x0E,
-    };
+    let scr_len = wram_block_screens(vertical, has_layer2);
     let scr_size = if vertical { 16 * 32 } else { 16 * 27 };
     let (blocks_lo_addr, blocks_hi_addr) = match (bg, has_layer2) {
         (true, true) => {
@@ -314,4 +411,68 @@ pub fn bg_map16_block_words(cpu: &mut Cpu) -> Vec<[u16; 4]> {
         }
     }
     words
+}
+
+#[cfg(test)]
+mod tests {
+    use super::load_font;
+
+    /// Font locations seen across the distros this runs on. The `render_*`
+    /// binaries list only the DejaVu one, so on a machine without it they exit
+    /// with an error; this proves the loader itself works wherever a font
+    /// *does* exist, and that a genuinely missing font is an error rather than
+    /// a panic.
+    const CANDIDATES: &[&str] = &[
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/Adwaita/AdwaitaSans-Regular.ttf",
+        "/usr/share/fonts/gnu-free/FreeSans.ttf",
+        "/System/Library/Fonts/Helvetica.ttc",
+        "C:/Windows/Fonts/arial.ttf",
+    ];
+
+    #[test]
+    fn a_missing_font_is_an_error_not_a_panic() {
+        let err = load_font(&["/definitely/not/a/font.ttf"]).unwrap_err();
+        assert!(err.to_string().contains("no font file found"), "unhelpful message: {err}");
+    }
+
+    #[test]
+    fn an_existing_font_loads_and_parses() {
+        let Some(found) = CANDIDATES.iter().find(|p| std::path::Path::new(p).exists()) else {
+            eprintln!("no font on this machine; skipping");
+            return;
+        };
+        let font =
+            load_font(&["/definitely/not/a/font.ttf", found]).expect("should fall through to the font that exists");
+        // A parsed font must be able to measure and rasterise a glyph.
+        use ab_glyph::{Font, ScaleFont};
+        let scaled = font.as_scaled(ab_glyph::PxScale::from(16.0));
+        let id = font.glyph_id('A');
+        assert!(scaled.h_advance(id) > 0.0, "font parsed but 'A' has zero advance");
+    }
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::level_header;
+
+    /// Matches `Level::parse_ph_and_l1` in smwe-rom: the layer-1 pointer table
+    /// at SNES $05E000, three bytes per level, primary header at the pointer.
+    #[test]
+    #[ignore]
+    fn reads_screen_count_and_backdrop_from_a_real_rom() {
+        let path = std::env::var("ROM_PATH").expect("set ROM_PATH");
+        let rom = std::fs::read(path).unwrap();
+        // hack.smc: level 0x105 is 4 screens (level_length 3).
+        let h = level_header(&rom, 0x105).expect("level 0x105 header");
+        println!("level 0x105: screens={} backdrop={:?}", h.screens, h.backdrop);
+        assert_eq!(h.screens, 4);
+        // The editor paints this level's backdrop sky blue (measured
+        // srgb(0,105,201) from the GUI); CGRAM is empty at this point, so the
+        // old code produced dark red instead.
+        assert!(h.backdrop[2] > h.backdrop[0], "backdrop should be blue-ish, not red");
+        // An out-of-range level must not panic.
+        assert!(level_header(&rom, 0xFFFF).is_none());
+        assert!(level_header(&[0u8; 16], 0).is_none());
+    }
 }

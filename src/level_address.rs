@@ -29,7 +29,7 @@ use crate::rom_freespace::find_free_space;
 /// A Layer-1 object stream decoded from a raw ROM address.
 pub struct ImportedLayer1 {
     /// The parsed object layer (raw bytes include the `$FF` terminator).
-    pub layer:          ObjectLayer,
+    pub layer: ObjectLayer,
     /// Number of bytes consumed from the ROM, including the `$FF` terminator.
     pub bytes_consumed: usize,
 }

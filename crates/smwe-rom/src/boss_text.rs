@@ -74,24 +74,24 @@ pub const BOSS_MESSAGE_COUNTS: [usize; 7] = [7, 8, 7, 8, 7, 8, 8];
 #[derive(Debug, Clone)]
 pub struct BossStripeCommand {
     /// VRAM destination (big-endian word in ROM).
-    pub vram:      u16,
+    pub vram: u16,
     /// Flags/length word (big-endian in ROM): bit 15 = direction, bit 14 =
     /// RLE, low 14 bits = payload byte count − 1.
     pub flags_len: u16,
     /// Tile words (little-endian in ROM), typically `$39TT`.
-    pub tiles:     Vec<u16>,
+    pub tiles: Vec<u16>,
 }
 
 /// One boss message: a `$FF`-terminated stripe blob at a fixed ROM address.
 #[derive(Debug, Clone)]
 pub struct BossMessage {
     /// SNES address of the stripe blob.
-    pub snes:     AddrSnes,
+    pub snes: AddrSnes,
     /// Parsed stripe commands.
     pub commands: Vec<BossStripeCommand>,
     /// Total blob byte length including the `$FF` terminator. Re-encoded
     /// blobs must match this exactly.
-    pub raw_len:  usize,
+    pub raw_len: usize,
 }
 
 impl BossMessage {
@@ -416,9 +416,9 @@ mod tests {
     #[test]
     fn set_text_round_trips_and_pads() {
         let mut msg = BossMessage {
-            snes:     AddrSnes(0x0CBE85),
+            snes: AddrSnes(0x0CBE85),
             commands: vec![BossStripeCommand { vram: 0x5264, flags_len: 0x002F, tiles: vec![0x391F; 24] }],
-            raw_len:  4 + 48 + 1,
+            raw_len: 4 + 48 + 1,
         };
         msg.set_text("Hi").unwrap();
         let bytes = msg.char_bytes();
@@ -431,9 +431,9 @@ mod tests {
     #[test]
     fn set_text_rejects_overflow() {
         let mut msg = BossMessage {
-            snes:     AddrSnes(0x0CBE85),
+            snes: AddrSnes(0x0CBE85),
             commands: vec![BossStripeCommand { vram: 0x5264, flags_len: 0x0001, tiles: vec![0x391F; 2] }],
-            raw_len:  4 + 4 + 1,
+            raw_len: 4 + 4 + 1,
         };
         assert!(msg.set_text("abc").is_err());
     }
@@ -448,9 +448,9 @@ mod tests {
 
     fn test_msg() -> BossMessage {
         BossMessage {
-            snes:     AddrSnes(0x0CBE85),
+            snes: AddrSnes(0x0CBE85),
             commands: vec![BossStripeCommand { vram: 0x5264, flags_len: 0x002F, tiles: vec![0x391F; 24] }],
-            raw_len:  4 + 48 + 1,
+            raw_len: 4 + 48 + 1,
         }
     }
 

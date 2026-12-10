@@ -5,48 +5,48 @@ use smwe_rom::level::{entrance_extras::LevelEntranceExtras, scroll::Layer2Scroll
 #[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct LevelProperties {
     // Primary header
-    pub palette_bg:      u8,
-    pub level_length:    u8,
+    pub palette_bg: u8,
+    pub level_length: u8,
     pub back_area_color: u8,
-    pub level_mode:      u8,
+    pub level_mode: u8,
     pub layer3_priority: bool,
-    pub music:           u8,
-    pub sprite_gfx:      u8,
-    pub timer:           u8,
-    pub palette_sprite:  u8,
-    pub palette_fg:      u8,
-    pub item_memory:     u8,
+    pub music: u8,
+    pub sprite_gfx: u8,
+    pub timer: u8,
+    pub palette_sprite: u8,
+    pub palette_fg: u8,
+    pub item_memory: u8,
     pub vertical_scroll: u8,
-    pub fg_bg_gfx:       u8,
+    pub fg_bg_gfx: u8,
 
     // Secondary header
-    pub is_vertical:                bool,
-    pub has_layer2:                 bool,
-    pub layer2_scroll:              u8,
-    pub layer3:                     u8,
-    pub main_entrance_action:       u8,
-    pub midway_entrance_screen:     u8,
-    pub fg_initial_pos:             u8,
-    pub bg_initial_pos:             u8,
-    pub no_yoshi_level:             bool,
+    pub is_vertical: bool,
+    pub has_layer2: bool,
+    pub layer2_scroll: u8,
+    pub layer3: u8,
+    pub main_entrance_action: u8,
+    pub midway_entrance_screen: u8,
+    pub fg_initial_pos: u8,
+    pub bg_initial_pos: u8,
+    pub no_yoshi_level: bool,
     pub unknown_vertical_pos_level: bool,
 
     // LM v3.00 entrance extras (main entrance; "Change Other Properties"
     // data). No vanilla storage — persisted in the editor's SMWENTR1 RATS
     // block; in-game playback needs Lunar Magic's ASM hacks.
-    pub face_left:              bool,
-    pub new_fg_bg_init:         bool,
+    pub face_left: bool,
+    pub new_fg_bg_init: bool,
     pub bg_relative_to_fg_only: bool,
-    pub bg_height:              u8,
+    pub bg_height: u8,
 
     // LM 3.40+ Layer 2 scroll extension ($06FA00, SHCvvvvv). `layer2_scroll`
     // above is the paired preset (or the horizontal setting when separate).
-    pub layer2_scroll_separate:  bool,
-    pub layer2_hscroll_auto:     bool,
-    pub layer2_vscroll:          u8,
+    pub layer2_scroll_separate: bool,
+    pub layer2_hscroll_auto: bool,
+    pub layer2_vscroll: u8,
     pub layer2_auto_set_screens: bool,
     /// Raw $06FA00 byte as loaded; `$FF` means LM never installed the table.
-    pub layer2_scroll_ext_raw:   u8,
+    pub layer2_scroll_ext_raw: u8,
 
     // Layer 2 object-data header (5 bytes at the Layer 2 pointer, game-ignored).
     // Only meaningful when `has_layer2` is true.
@@ -76,12 +76,7 @@ impl LevelProperties {
         let ext = if Layer2ScrollExt::is_installed(ext_raw) {
             Layer2ScrollExt::decode(ext_raw)
         } else {
-            Layer2ScrollExt {
-                separate:         false,
-                h_auto:           false,
-                auto_set_screens: true,
-                vscroll:          0,
-            }
+            Layer2ScrollExt { separate: false, h_auto: false, auto_set_screens: true, vscroll: 0 }
         };
         Self {
             palette_bg: h.palette_bg(),

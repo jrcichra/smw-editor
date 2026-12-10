@@ -48,8 +48,10 @@ pub fn create_patch(source: &[u8], target: &[u8]) -> Result<Vec<u8>, IpsError> {
             let region_start = offset;
             let mut region_data = Vec::new();
 
-            // Collect consecutive changed bytes
-            while offset < max_len {
+            // Collect consecutive changed bytes. A region is capped at the largest
+            // size either 16-bit field can express, so a big edit is emitted as
+            // several records instead of overflowing the field.
+            while offset < max_len && region_data.len() < IPS_MAX_RECORD {
                 let src = source.get(offset);
                 let tgt = target.get(offset);
 
@@ -82,22 +84,19 @@ pub fn create_patch(source: &[u8], target: &[u8]) -> Result<Vec<u8>, IpsError> {
     Ok(patch)
 }
 
-/// Check if data would benefit from RLE encoding.
-/// Uses the same most-common-byte logic as `encode_rle_chunk` so the
-/// candidate check and the encoder always agree on which byte is encoded.
+/// Largest byte count one IPS record can describe: both the raw size and the
+/// RLE run-length fields are 16 bits, and a raw size of 0 means RLE.
+const IPS_MAX_RECORD: usize = 0xFF_FF;
+
+/// An RLE record fills the whole region with one byte, so it is only valid when
+/// the region really is that byte repeated. Testing "most common byte is at
+/// least half" would silently discard every other byte in the region.
 fn is_rle_candidate(data: &[u8]) -> bool {
-    if data.is_empty() {
-        return false;
-    }
-    let most_common = find_most_common_byte(data);
-    data.iter().filter(|&&b| b == most_common).count() >= data.len() / 2
+    !data.is_empty() && data.iter().all(|&b| b == data[0])
 }
 
 /// Encode a region as RLE if beneficial
 fn encode_rle_chunk(patch: &mut Vec<u8>, offset: usize, data: &[u8]) -> Result<(), IpsError> {
-    // For RLE: encode as a run of the most common byte
-    let most_common = find_most_common_byte(data);
-
     // Write offset (24-bit)
     write_24bit(patch, offset as u32)?;
 
@@ -108,7 +107,7 @@ fn encode_rle_chunk(patch: &mut Vec<u8>, offset: usize, data: &[u8]) -> Result<(
     patch.write_all(&[(data.len() >> 8) as u8, (data.len() & 0xFF) as u8])?;
 
     // Write the repeated byte
-    patch.write_all(&[most_common])?;
+    patch.write_all(&[data[0]])?;
 
     Ok(())
 }
@@ -126,16 +125,6 @@ fn encode_raw_chunk(patch: &mut Vec<u8>, offset: usize, data: &[u8]) -> Result<(
     patch.write_all(data)?;
 
     Ok(())
-}
-
-/// Find the most common byte in a slice
-fn find_most_common_byte(data: &[u8]) -> u8 {
-    let mut counts = [0usize; 256];
-    for &byte in data {
-        counts[byte as usize] += 1;
-    }
-    let (byte, _) = counts.iter().enumerate().max_by_key(|(_, &count)| count).unwrap();
-    byte as u8
 }
 
 /// Read a 24-bit big-endian value.

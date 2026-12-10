@@ -50,8 +50,7 @@ use crate::{
         entrance_extras::{EntranceExtrasError, LevelEntranceExtrasData},
         secondary_entrance::{SecondaryEntrance, SecondaryExitExtData, SECONDARY_ENTRANCE_TABLE},
         sprite_header_ext::{SpriteHeaderExtData, SpriteHeaderExtError},
-        Level,
-        LEVEL_COUNT,
+        Level, LEVEL_COUNT,
     },
     message_boxes::MessageBoxes,
     objects::tilesets::Tilesets,
@@ -69,28 +68,28 @@ use crate::{
 
 #[derive(Debug)]
 pub struct SmwRom {
-    pub rom:                   Rom,
-    pub internal_header:       RomInternalHeader,
-    pub levels:                Vec<Level>,
-    pub secondary_entrances:   Vec<SecondaryEntrance>,
-    pub gfx:                   Gfx,
-    pub map16_tilesets:        Tilesets,
-    pub overworld:             OverworldData,
-    pub overworld_events:      OverworldEvents,
-    pub overworld_l2_events:   OverworldL2Events,
-    pub sprite_tweakers:       SpriteTweakers,
-    pub message_boxes:         MessageBoxes,
-    pub boss_text:             BossText,
-    pub title_credits:         TitleCreditsData,
-    pub exanimation:           ExAnimationData,
-    pub secondary_exit_ext:    SecondaryExitExtData,
-    pub sprite_header_ext:     SpriteHeaderExtData,
-    pub custom_palettes:       CustomPaletteData,
-    pub exgfx:                 exgfx::ExGfxData,
-    pub gfx_bypass:            exgfx::BypassData,
-    pub music_bypass:          music_bypass::MusicBypassData,
-    pub direct_map16:          DirectMap16Data,
-    pub level_heights:         LevelHeights,
+    pub rom: Rom,
+    pub internal_header: RomInternalHeader,
+    pub levels: Vec<Level>,
+    pub secondary_entrances: Vec<SecondaryEntrance>,
+    pub gfx: Gfx,
+    pub map16_tilesets: Tilesets,
+    pub overworld: OverworldData,
+    pub overworld_events: OverworldEvents,
+    pub overworld_l2_events: OverworldL2Events,
+    pub sprite_tweakers: SpriteTweakers,
+    pub message_boxes: MessageBoxes,
+    pub boss_text: BossText,
+    pub title_credits: TitleCreditsData,
+    pub exanimation: ExAnimationData,
+    pub secondary_exit_ext: SecondaryExitExtData,
+    pub sprite_header_ext: SpriteHeaderExtData,
+    pub custom_palettes: CustomPaletteData,
+    pub exgfx: exgfx::ExGfxData,
+    pub gfx_bypass: exgfx::BypassData,
+    pub music_bypass: music_bypass::MusicBypassData,
+    pub direct_map16: DirectMap16Data,
+    pub level_heights: LevelHeights,
     pub level_entrance_extras: LevelEntranceExtrasData,
 }
 
@@ -137,9 +136,9 @@ impl SmwRom {
         let overworld_events = OverworldEvents::parse(&rom).unwrap_or_else(|e| {
             log::warn!("Could not parse overworld event data: {e}");
             OverworldEvents {
-                tile_offsets:  vec![0u16; overworld::OW_EVENT_COUNT],
+                tile_offsets: vec![0u16; overworld::OW_EVENT_COUNT],
                 reveal_before: vec![0u8; overworld::OW_EVENT_REVEAL_COUNT],
-                reveal_after:  vec![0u8; overworld::OW_EVENT_REVEAL_COUNT],
+                reveal_after: vec![0u8; overworld::OW_EVENT_REVEAL_COUNT],
             }
         });
 

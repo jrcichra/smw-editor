@@ -14,6 +14,8 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
+use crate::config_path;
+
 const STORE_FILENAME: &str = ".smw-editor-exgfx-file-names.json";
 
 /// User-kept descriptive names for ExGFX files, keyed by file index.
@@ -26,7 +28,7 @@ impl ExGfxFileNames {
     /// Load the per-user store; missing/unreadable/malformed files yield an
     /// empty store — the UI never fails on this.
     pub fn load() -> Self {
-        Self::load_from(&Self::store_path())
+        Self::load_from(&config_path::read_path(STORE_FILENAME))
     }
 
     /// Persist the store to the per-user file. Failures are logged, not
@@ -39,8 +41,7 @@ impl ExGfxFileNames {
 
     /// Path of the per-user store.
     pub fn store_path() -> PathBuf {
-        let home = std::env::var("HOME").unwrap_or_default();
-        PathBuf::from(home).join(STORE_FILENAME)
+        config_path::store_path(STORE_FILENAME)
     }
 
     /// Look up the descriptive name for an ExGFX file index.
@@ -86,7 +87,7 @@ impl ExGfxFileNames {
         }
         let file = StoreFile { names: &self.names };
         let json = serde_json::to_string_pretty(&file).map_err(std::io::Error::other)?;
-        std::fs::write(path, json)
+        crate::config_path::write_store(path, &json)
     }
 }
 

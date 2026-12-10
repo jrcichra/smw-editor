@@ -1,8 +1,20 @@
 use std::env;
+use std::path::Path;
 
 use eframe::{NativeOptions, Renderer};
 use egui::{vec2, ViewportBuilder};
 use smw_editor::{project::Project, ui::UiMainWindow};
+
+/// Are we running under WSL? `/proc/sys/fs/binfmt_misc/WSLInterop` alone is not
+/// enough: on WSLg without `binfmt_misc` mounted that file is absent, yet the
+/// Wayland socket still exists and still crashes, so `/mnt/wslg` and the kernel
+/// string are checked too.
+fn is_wsl() -> bool {
+    std::path::Path::new("/proc/sys/fs/binfmt_misc/WSLInterop").exists()
+        || std::path::Path::new("/mnt/wslg").exists()
+        || std::fs::read_to_string("/proc/version")
+            .is_ok_and(|version| version.to_ascii_lowercase().contains("microsoft"))
+}
 
 fn main() -> eframe::Result<()> {
     if log4rs::init_file("log4rs.yaml", Default::default()).is_err() {
@@ -17,7 +29,7 @@ fn main() -> eframe::Result<()> {
 
     // In WSL environments the Wayland socket exists but is non-functional,
     // causing an immediate crash. Force X11 and software rendering if we detect WSL.
-    if std::fs::exists("/proc/sys/fs/binfmt_misc/WSLInterop").unwrap_or(false) {
+    if is_wsl() {
         std::env::remove_var("WAYLAND_DISPLAY");
         std::env::set_var("LIBGL_ALWAYS_SOFTWARE", "1");
     }
@@ -32,7 +44,27 @@ fn main() -> eframe::Result<()> {
         viewport: ViewportBuilder::default().with_min_inner_size(vec2(1280., 720.)),
         ..NativeOptions::default()
     };
-    eframe::run_native("SMW Editor v0.1.0", native_options, Box::new(|cc| Ok(Box::new(UiMainWindow::new(cc)))))
+
+    // `--screenshot=` reads the app's own framebuffer, so the UI can be checked
+    // on machines where the display server cannot be screenshotted.
+    let screenshot =
+        args.iter().find_map(|a| a.strip_prefix("--screenshot=")).filter(|p| !p.is_empty()).map(str::to_string);
+    let startup_rom = resolve_rom_path(&args);
+
+    eframe::run_native(
+        "SMW Editor v0.1.0",
+        native_options,
+        Box::new(move |cc| {
+            let mut app = UiMainWindow::new(cc);
+            if let Some(rom) = startup_rom.clone() {
+                app.set_startup_rom(Path::new(&rom).to_path_buf());
+            }
+            if let Some(out) = screenshot.clone() {
+                app.set_screenshot_target(Path::new(&out).to_path_buf());
+            }
+            Ok(Box::new(app))
+        }),
+    )
 }
 
 fn run_nogui(args: &[String]) -> eframe::Result<()> {
@@ -157,6 +189,9 @@ fn parse_level_arg(value: &str) -> Option<u16> {
     }
 }
 
+/// ROM the editor picks up when neither `--rom=` nor `ROM_PATH` is given.
+const DEFAULT_ROM_FILENAME: &str = "smw.smc";
+
 fn resolve_rom_path(args: &[String]) -> Option<String> {
     if let Some(arg) = args.iter().find_map(|a| a.strip_prefix("--rom=")) {
         if !arg.is_empty() {
@@ -167,6 +202,12 @@ fn resolve_rom_path(args: &[String]) -> Option<String> {
         if !p.is_empty() {
             return Some(p);
         }
+    }
+    // Documented fallback: the README and this program's own error message both
+    // promised `./smw.smc` in the working directory, but nothing implemented it.
+    let default = Path::new(DEFAULT_ROM_FILENAME);
+    if default.is_file() {
+        return Some(DEFAULT_ROM_FILENAME.to_string());
     }
     None
 }

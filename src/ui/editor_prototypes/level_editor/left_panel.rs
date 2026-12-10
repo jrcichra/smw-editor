@@ -117,7 +117,7 @@ impl UiLevelEditor {
 
             let tex =
                 if bg_l2_mode { self.bg_tile_picker.texture(ui.ctx()) } else { self.tile_picker.texture(ui.ctx()) };
-            let tex_size = tex.size();
+            let tex_size = tex.resolution();
             let max_w = ui.available_width().min(300.0);
             let display_w = max_w.min(tex_size[0] as f32 * 2.0);
             let display_h = display_w * (tex_size[1] as f32 / tex_size[0] as f32);
@@ -429,7 +429,13 @@ impl UiLevelEditor {
                         cols[col].group(|ui| {
                             let preview = self.sprite_preview_texture(ui.ctx(), id);
                             ui.horizontal(|ui| {
-                                let image = egui::ImageButton::new((preview.id(), vec2(32.0, 32.0))).selected(selected);
+                                // egui 0.38 removed ImageButton; a Button holding an Image is the
+                                // equivalent, and keeps the selected highlight.
+                                let image = egui::Button::image(egui::Image::from_texture(
+                                    egui::load::SizedTexture::from_handle(&preview),
+                                ))
+                                .min_size(vec2(32.0, 32.0))
+                                .selected(selected);
                                 if ui.add(image).on_hover_text(super::sprite_catalog::sprite_tooltip(id)).clicked() {
                                     self.draw_sprite_id = id;
                                 }
@@ -969,7 +975,7 @@ impl UiLevelEditor {
 }
 
 fn score_sprite_preview(image: &egui::ColorImage) -> i32 {
-    let [w, h] = image.size;
+    let [w, h] = image.resolution();
     let mut min_x = w;
     let mut min_y = h;
     let mut max_x = 0usize;
@@ -980,7 +986,7 @@ fn score_sprite_preview(image: &egui::ColorImage) -> i32 {
 
     for y in 0..h {
         for x in 0..w {
-            let px = image.pixels[y * w + x];
+            let px = image.pixels()[y * w + x];
             if px.a() == 0 {
                 continue;
             }

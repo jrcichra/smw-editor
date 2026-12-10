@@ -10,15 +10,8 @@
 
 use egui::Context;
 use smwe_rom::music_bypass::{
-    bypass_named_tracks,
-    format_track_id,
-    timer_bcd_digits,
-    MusicBypass,
-    MUSIC_TRACK_MAX_ID,
-    TIME_LIMIT_MAX_SECONDS,
-    WRAM_TIMER_HUNDREDS,
-    WRAM_TIMER_ONES,
-    WRAM_TIMER_TENS,
+    bypass_named_tracks, format_track_id, timer_bcd_digits, MusicBypass, MUSIC_TRACK_MAX_ID, TIME_LIMIT_MAX_SECONDS,
+    WRAM_TIMER_HUNDREDS, WRAM_TIMER_ONES, WRAM_TIMER_TENS,
 };
 
 use super::UiLevelEditor;
@@ -29,19 +22,19 @@ use super::UiLevelEditor;
 pub(super) struct MusicTimeBypassEdit {
     pub music_enabled: bool,
     /// Track ID as typed/shown in hex (LM v3.32 parity: typable track numbers).
-    pub track_hex:     String,
-    pub time_enabled:  bool,
+    pub track_hex: String,
+    pub time_enabled: bool,
     /// Seconds as typed (0-999; 0 = no time limit, like header timer 0).
-    pub seconds_text:  String,
+    pub seconds_text: String,
 }
 
 impl MusicTimeBypassEdit {
     pub(super) fn from_stored(bypass: Option<MusicBypass>) -> Self {
         Self {
             music_enabled: bypass.map(|b| b.music.is_some()).unwrap_or(false),
-            track_hex:     bypass.and_then(|b| b.music).map(|t| format!("{t:X}")).unwrap_or_default(),
-            time_enabled:  bypass.map(|b| b.time_limit.is_some()).unwrap_or(false),
-            seconds_text:  bypass.and_then(|b| b.time_limit).map(|s| s.to_string()).unwrap_or_default(),
+            track_hex: bypass.and_then(|b| b.music).map(|t| format!("{t:X}")).unwrap_or_default(),
+            time_enabled: bypass.map(|b| b.time_limit.is_some()).unwrap_or(false),
+            seconds_text: bypass.and_then(|b| b.time_limit).map(|s| s.to_string()).unwrap_or_default(),
         }
     }
 

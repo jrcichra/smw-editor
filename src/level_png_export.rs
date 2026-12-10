@@ -15,15 +15,15 @@ use anyhow::{Context, Result};
 use image::{ImageBuffer, Rgb};
 use smwe_emu::{emu::CheckedMem, rom::Rom as EmuRom, Cpu};
 
-use crate::render_util::{read_color, render_layer, render_sp_tile};
+use crate::render_util::{level_header, render_layer, render_sp_tile, wram_block_screens};
 
 /// Options for a level PNG export.
 #[derive(Debug, Clone, Copy)]
 pub struct LevelPngOptions {
     /// Render Layer 1 (foreground objects).
-    pub include_layer1:  bool,
+    pub include_layer1: bool,
     /// Render Layer 2 / background tilemap (no-op cost on levels without one).
-    pub include_layer2:  bool,
+    pub include_layer2: bool,
     /// Run the sprite engine and paint OAM sprites.
     pub include_sprites: bool,
 }
@@ -36,7 +36,7 @@ impl Default for LevelPngOptions {
 
 /// A rendered level: 24-bit RGB pixels, `width * height` in size.
 pub struct LevelPng {
-    pub width:  u32,
+    pub width: u32,
     pub height: u32,
     pub pixels: Vec<u8>,
 }
@@ -56,7 +56,7 @@ pub fn level_export_filename(level: u16) -> String {
 /// Shared by the export pipeline and the headless `render_level` binary
 /// (which needs the CPU for its `--inspect=` debug mode).
 pub fn load_level_cpu(rom_bytes: &[u8], level: u16) -> Result<Cpu> {
-    let rom_bytes = if rom_bytes.len() % 0x400 == 0x200 { &rom_bytes[0x200..] } else { rom_bytes };
+    let rom_bytes = &rom_bytes[smwe_rom::rom_expansion::smc_header_offset(rom_bytes)..];
     let mut emu_rom = EmuRom::new(rom_bytes.to_vec());
     emu_rom.load_symbols(include_str!("../symbols/SMW_U.sym"));
     let mut cpu = Cpu::new(CheckedMem::new(Arc::new(emu_rom)));
@@ -72,13 +72,18 @@ pub fn load_level_cpu(rom_bytes: &[u8], level: u16) -> Result<Cpu> {
 /// two can never drift apart.
 pub fn render_level_png(rom_bytes: &[u8], level: u16, opts: &LevelPngOptions) -> Result<LevelPng> {
     let mut cpu = load_level_cpu(rom_bytes, level)?;
-    render_level_png_from_cpu(&mut cpu, opts)
+    // The canvas is sized from the level's own length. Falling back to the WRAM
+    // table would pad a short level with empty screens.
+    let header = level_header(rom_bytes, level);
+    render_level_png_from_cpu(&mut cpu, opts, header.map(|h| h.screens).unwrap_or_default(), header.map(|h| h.backdrop))
 }
 
 /// Render from an already-loaded [`Cpu`]: same pipeline as
 /// [`render_level_png`], for callers that set up emulator state (e.g. the
 /// "Special World Passed" view flag) before the game's level init ran.
-pub fn render_level_png_from_cpu(mut cpu: &mut Cpu, opts: &LevelPngOptions) -> Result<LevelPng> {
+pub fn render_level_png_from_cpu(
+    mut cpu: &mut Cpu, opts: &LevelPngOptions, screens: u32, backdrop: Option<[u8; 3]>,
+) -> Result<LevelPng> {
     let level_mode = cpu.mem.load_u8(0x1925);
     let vertical = cpu.mem.load_u8(0x5B) & 1 != 0;
     let renderer_table = cpu.mem.cart.resolve("CODE_058955").context("symbol CODE_058955 not found")? + 9;
@@ -86,21 +91,20 @@ pub fn render_level_png_from_cpu(mut cpu: &mut Cpu, opts: &LevelPngOptions) -> R
     let l2_renderers = [cpu.mem.cart.resolve("CODE_058B8D"), cpu.mem.cart.resolve("CODE_058C71")];
     let has_layer2 = l2_renderers.contains(&Some(renderer));
 
-    let scr_len = match (vertical, has_layer2) {
-        (false, false) => 0x20,
-        (true, false) => 0x1C,
-        (false, true) => 0x10,
-        (true, true) => 0x0E,
-    };
-    let screens = scr_len as u32;
+    // A caller that has not loaded the level's header yet gets the WRAM
+    // reservation, which is the best available guess.
+    let screens = if screens > 0 { screens } else { wram_block_screens(vertical, has_layer2) };
     let (width, height) = if vertical { (32 * 16, screens * 16 * 16) } else { (screens * 16 * 16, 27 * 16) };
 
-    // Fill the canvas with the level's backdrop colour (CGRAM index 0) the way
-    // the SNES shows it behind layers 1/2, instead of leaving it black. This
-    // matches what the GUI editor paints under the GL tiles.
+    // Fill the canvas with the level's backdrop instead of leaving it black.
+    //
+    // This comes from the level's back-area entry in the ROM, not CGRAM index
+    // 0: `decompress_sublevel` never runs the game's palette upload, so CGRAM
+    // is still zeroes here and reading it painted every level dark red. The
+    // editor's central panel resolves the same ROM entry.
     let mut pixels = vec![0u8; (width * height * 3) as usize];
     {
-        let backdrop = read_color(&cpu.mem.cgram, 0);
+        let backdrop = backdrop.unwrap_or([0, 0, 0]);
         for px in pixels.chunks_exact_mut(3) {
             px.copy_from_slice(&backdrop);
         }
@@ -162,12 +166,12 @@ fn render_sprites(cpu: &mut Cpu, width: u32, pixels: &mut [u8]) {
 /// table and vertical-layout math the editor and the render binaries use.
 #[derive(Debug, Clone, Copy)]
 pub struct LevelGeom {
-    pub vertical:   bool,
+    pub vertical: bool,
     pub has_layer2: bool,
-    pub scr_len:    u32,
-    pub scr_size:   u32,
-    pub width:      u32,
-    pub height:     u32,
+    pub scr_len: u32,
+    pub scr_size: u32,
+    pub width: u32,
+    pub height: u32,
     pub level_mode: u8,
 }
 
@@ -180,12 +184,7 @@ pub fn level_geom_of(cpu: &mut Cpu) -> LevelGeom {
     let renderer = cpu.mem.load_u24(renderer_table + (level_mode as u32) * 3);
     let l2_renderers = [cpu.mem.cart.resolve("CODE_058B8D"), cpu.mem.cart.resolve("CODE_058C71")];
     let has_layer2 = l2_renderers.contains(&Some(renderer));
-    let scr_len = match (vertical, has_layer2) {
-        (false, false) => 0x20,
-        (true, false) => 0x1C,
-        (false, true) => 0x10,
-        (true, true) => 0x0E,
-    } as u32;
+    let scr_len = wram_block_screens(vertical, has_layer2);
     let scr_size = if vertical { 16 * 32 } else { 16 * 27 };
     let (width, height) = if vertical { (32 * 16, scr_len * 16 * 16) } else { (scr_len * 16 * 16, 27 * 16) };
     LevelGeom { vertical, has_layer2, scr_len, scr_size, width, height, level_mode }
@@ -242,15 +241,28 @@ mod tests {
         let rom_path = std::env::var("ROM_PATH").expect("ROM_PATH must point at a real SMW ROM");
         let rom_bytes = std::fs::read(&rom_path).expect("cannot read ROM");
         let img = render_level_png(&rom_bytes, 0x105, &LevelPngOptions::default()).expect("render level 0x105");
-        assert_eq!(img.width, 0x20 * 16 * 16, "horizontal no-L2 level is 0x20 screens wide");
+        // Sized from the level's own length, not the WRAM reservation. This test
+        // used to assert 0x20 screens — the fixed table — which padded a
+        // 4-screen level with 28 screens of empty canvas.
+        let header = crate::render_util::level_header(&rom_bytes, 0x105).expect("level 0x105 header");
+        assert_eq!(header.screens, 4, "the hack ROM's level 0x105 spans 4 screens");
+        assert_eq!(img.width, header.screens * 16 * 16, "canvas width follows the level length");
         assert_eq!(img.height, 27 * 16, "horizontal level is 27 blocks tall");
         assert_eq!(img.pixels.len(), (img.width * img.height * 3) as usize);
 
-        // The canvas must actually be painted (not all backdrop): check that
-        // at least some pixel differs from the CGRAM-0 backdrop fill.
-        let backdrop = &img.pixels[..3];
-        let any_different = img.pixels.chunks_exact(3).any(|px| px != backdrop);
-        assert!(any_different, "rendered level must contain non-backdrop pixels");
+        // The canvas is filled with the level's backdrop, and layers are drawn
+        // over it. Both halves have to hold: the backdrop must appear somewhere,
+        // and so must real level content. (The first pixel is not a safe probe —
+        // this level paints into the top-left corner.)
+        let backdrop = header.backdrop;
+        assert!(
+            img.pixels.chunks_exact(3).any(|px| px == backdrop),
+            "backdrop colour should appear on the canvas"
+        );
+        assert!(
+            img.pixels.chunks_exact(3).any(|px| px != backdrop),
+            "rendered level must contain non-backdrop pixels"
+        );
 
         // PNG round-trip: encoded bytes decode back to the same dimensions.
         let png = level_png_bytes(&rom_bytes, 0x105, &LevelPngOptions::default()).expect("PNG encode level 0x105");

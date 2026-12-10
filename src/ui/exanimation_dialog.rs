@@ -14,16 +14,8 @@
 use egui::{Color32, Context, ScrollArea};
 use smwe_rom::{
     exanimation::{
-        remap_addresses,
-        validate_animation,
-        ExAnimFrame,
-        ExAnimFrameKind,
-        ExAnimTrigger,
-        ExAnimation,
-        ExAnimationData,
-        EXANIM_MAX_FRAMES,
-        EXANIM_MAX_TRIGGER_NUM,
-        EXANIM_MAX_UNITS_PER_FRAME,
+        remap_addresses, validate_animation, ExAnimFrame, ExAnimFrameKind, ExAnimTrigger, ExAnimation, ExAnimationData,
+        EXANIM_MAX_FRAMES, EXANIM_MAX_TRIGGER_NUM, EXANIM_MAX_UNITS_PER_FRAME,
     },
     graphics::gfx_file::Tile,
 };
@@ -103,31 +95,31 @@ fn color32_to_snes555(c: Color32) -> u16 {
 pub struct ExAnimDialog {
     /// Which list is being edited. The world-map editor pins this to
     /// [`ExAnimList::Overworld`]; the level editor offers Level/Global tabs.
-    pub list:      ExAnimList,
-    selected:      usize,
-    pick_slot:     Option<(usize, usize)>,
-    pal_row:       usize,
-    atlas_tex:     Option<egui::TextureHandle>,
-    atlas_for:     Option<(u64, usize)>,
+    pub list: ExAnimList,
+    selected: usize,
+    pick_slot: Option<(usize, usize)>,
+    pal_row: usize,
+    atlas_tex: Option<egui::TextureHandle>,
+    atlas_for: Option<(u64, usize)>,
     /// LM v3.32 "8x8 Select" point-and-click mode: the field the next tile-
     /// browser click fills (`None` = mode off).
     select_target: Option<SelectTarget>,
     /// LM v3.32 "Remap" window state.
-    remap_open:    bool,
-    remap_old:     u16,
-    remap_new:     u16,
-    remap_frames:  bool,
-    remap_dests:   bool,
-    remap_status:  Option<String>,
+    remap_open: bool,
+    remap_old: u16,
+    remap_new: u16,
+    remap_frames: bool,
+    remap_dests: bool,
+    remap_status: Option<String>,
     /// Tile index the browser should scroll to and flash (double-click a
     /// frame/destination value to reveal its tile), with the egui timestamp
     /// of the request.
-    reveal:        Option<(usize, f64)>,
+    reveal: Option<(usize, f64)>,
     /// LM v3.61: a "Paste row" click asked the integration for the system
     /// clipboard; the answer arrives as `Event::Paste` on the next frame.
     paste_pending: bool,
     /// LM v3.61: outcome of the last palette-row paste.
-    paste_status:  Option<String>,
+    paste_status: Option<String>,
 }
 
 impl ExAnimDialog {
@@ -420,7 +412,7 @@ impl ExAnimDialog {
                     pixels[py * w + px] = pal[(ci & 0xF) as usize];
                 }
             }
-            let img = egui::ColorImage { size: [w, h], pixels };
+            let img = egui::ColorImage::new([w, h], pixels);
             self.atlas_tex = Some(ctx.load_texture("exanim_vram_atlas", img, egui::TextureOptions::NEAREST));
             self.atlas_for = Some(key);
         }
@@ -613,29 +605,29 @@ impl ExAnimDialog {
         cgram: &[u8], vram_id: u64,
     ) -> bool {
         struct FrameEdits {
-            kind:            ExAnimFrameKind,
-            dest:            u16,
-            speed:           u8,
-            trigger:         ExAnimTrigger,
+            kind: ExAnimFrameKind,
+            dest: u16,
+            speed: u8,
+            trigger: ExAnimTrigger,
             /// LM's "One shot 0-F" trigger number; only meaningful when
             /// `trigger == OneShot` (stored but ignored otherwise, so a
             /// trigger switch away and back restores the number).
-            trigger_num:     u8,
-            frames:          u16,
+            trigger_num: u8,
+            frames: u16,
             units_per_frame: u8,
-            payload:         Vec<u16>,
+            payload: Vec<u16>,
         }
         let mut e = {
             let f = &self.view_frames(data, level_num)[sel];
             FrameEdits {
-                kind:            f.kind,
-                dest:            f.dest,
-                speed:           f.speed,
-                trigger:         f.trigger,
-                trigger_num:     f.trigger_num,
-                frames:          f.frames,
+                kind: f.kind,
+                dest: f.dest,
+                speed: f.speed,
+                trigger: f.trigger,
+                trigger_num: f.trigger_num,
+                frames: f.frames,
                 units_per_frame: f.units_per_frame,
-                payload:         f.payload.clone(),
+                payload: f.payload.clone(),
             }
         };
         let mut changed = false;

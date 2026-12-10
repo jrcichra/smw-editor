@@ -88,12 +88,12 @@ pub enum Layer2Data {
 
 #[derive(Debug, Clone)]
 pub struct Level {
-    pub primary_header:   PrimaryHeader,
+    pub primary_header: PrimaryHeader,
     pub secondary_header: SecondaryHeader,
-    pub sprite_header:    SpriteHeader,
-    pub layer1:           ObjectLayer,
-    pub layer2:           Layer2Data,
-    pub sprite_layer:     SpriteLayer,
+    pub sprite_header: SpriteHeader,
+    pub layer1: ObjectLayer,
+    pub layer2: Layer2Data,
+    pub sprite_layer: SpriteLayer,
 }
 
 // -------------------------------------------------------------------------------------------------

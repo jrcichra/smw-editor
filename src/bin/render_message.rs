@@ -44,7 +44,7 @@ fn main() -> anyhow::Result<()> {
 
     // Run the real CODE_05B1BC via the emulator.
     let raw = std::fs::read(rom_path)?;
-    let rom_bytes = if raw.len() % 0x400 == 0x200 { raw[0x200..].to_vec() } else { raw };
+    let rom_bytes = raw[smwe_rom::rom_expansion::smc_header_offset(&raw)..].to_vec();
     let mut emu_rom = EmuRom::new(rom_bytes);
     emu_rom.load_symbols(include_str!("../../symbols/SMW_U.sym"));
     let mut cpu = Cpu::new(CheckedMem::new(Arc::new(emu_rom)));

@@ -119,11 +119,11 @@ pub fn format_byte_size(n: usize) -> String {
 /// One named snapshot of the ROM image.
 pub struct RestorePoint {
     /// Display name, e.g. "Before boss text edits".
-    pub name:      String,
+    pub name: String,
     /// When the snapshot was taken.
-    pub created:   SystemTime,
+    pub created: SystemTime,
     /// The stored image (raw full, compressed full, or delta).
-    pub image:     StoredImage,
+    pub image: StoredImage,
     /// True for points created automatically before a save; those are pruned
     /// FIFO past [`MAX_AUTO_POINTS`].
     pub automatic: bool,
@@ -174,17 +174,17 @@ impl RestorePoint {
 pub struct RestoreManager {
     /// Which ROM these points belong to; points are dropped when a different
     /// ROM is opened.
-    rom_path:                   Option<PathBuf>,
+    rom_path: Option<PathBuf>,
     /// Reference copy of the ROM file as it was when opened — LM's restore
     /// feature needs this to offer "revert to original".
-    original_bytes:             Option<Vec<u8>>,
-    points:                     Vec<RestorePoint>,
+    original_bytes: Option<Vec<u8>>,
+    points: Vec<RestorePoint>,
     /// When true, a restore point of the pre-save image is captured
     /// automatically before every ROM save (LM's "optionally track changes").
-    pub auto_track_on_save:     bool,
+    pub auto_track_on_save: bool,
     /// LM v3.40 "compress new restore points" (Options > Restore Point
     /// Options...). On by default; applies to points created from here on.
-    pub compress_new_points:    bool,
+    pub compress_new_points: bool,
     /// LM v3.70 "Do Incremental instead of Full Restores for External
     /// Changes" (Options > Restore Point Options...). On by default; new
     /// points store only changed 4 KiB blocks vs the previous point's image.
@@ -194,12 +194,12 @@ pub struct RestoreManager {
 impl RestoreManager {
     pub fn new() -> Self {
         Self {
-            rom_path:               None,
-            original_bytes:         None,
-            points:                 Vec::new(),
-            auto_track_on_save:     false,
+            rom_path: None,
+            original_bytes: None,
+            points: Vec::new(),
+            auto_track_on_save: false,
             // LM ships both restore options on by default.
-            compress_new_points:    true,
+            compress_new_points: true,
             incremental_new_points: true,
         }
     }
@@ -511,6 +511,27 @@ mod tests {
 
         std::fs::remove_file(&a).ok();
         std::fs::remove_file(&b).ok();
+    }
+
+    /// The patch export diffs against `original()`, so a save that writes the
+    /// edited image back over the ROM file must not move that reference. If it
+    /// did, every patch exported after a save would describe zero changes.
+    #[test]
+    fn original_survives_a_save_over_the_rom_file() {
+        let dir = std::env::temp_dir();
+        let rom = dir.join("restore_test_save_over.smc");
+        std::fs::write(&rom, [1, 2, 3]).unwrap();
+
+        let mut m = RestoreManager::new();
+        m.open_rom(&rom);
+        assert_eq!(m.original(), Some([1, 2, 3].as_slice()));
+
+        // Simulate File > Save ROM: the edited image lands on the same path.
+        std::fs::write(&rom, [9, 9, 9, 9, 9]).unwrap();
+
+        assert_eq!(m.original(), Some([1, 2, 3].as_slice()), "a save must not rebase the reference copy");
+
+        std::fs::remove_file(&rom).ok();
     }
 
     #[test]

@@ -101,7 +101,7 @@ pub enum MusicBypassError {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MusicBypass {
     /// SPC track ID override (0x000-0x800), or `None` for no music bypass.
-    pub music:      Option<u16>,
+    pub music: Option<u16>,
     /// Time-limit override in seconds (0-999), or `None` for no time bypass.
     pub time_limit: Option<u16>,
 }
@@ -196,7 +196,7 @@ impl MusicBypassData {
                 return Err(MusicBypassError::BadTimeLimit(time));
             }
             let bypass = MusicBypass {
-                music:      (music != MUSIC_BYPASS_NONE).then_some(music),
+                music: (music != MUSIC_BYPASS_NONE).then_some(music),
                 time_limit: (time != MUSIC_BYPASS_NONE).then_some(time),
             };
             if !bypass.is_empty() {

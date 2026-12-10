@@ -29,34 +29,34 @@ use crate::{
 };
 
 pub struct UiSpriteMapEditor {
-    gl:                Arc<Context>,
-    rom:               Arc<SmwRom>,
-    tile_palette:      Vec<Tile>,
-    vram_renderer:     Arc<Mutex<TileRenderer>>,
-    sprite_renderer:   Arc<Mutex<TileRenderer>>,
-    palette_renderer:  Arc<Mutex<PaletteRenderer>>,
-    gfx_bufs:          GfxBuffers,
+    gl: Arc<Context>,
+    rom: Arc<SmwRom>,
+    tile_palette: Vec<Tile>,
+    vram_renderer: Arc<Mutex<TileRenderer>>,
+    sprite_renderer: Arc<Mutex<TileRenderer>>,
+    palette_renderer: Arc<Mutex<PaletteRenderer>>,
+    gfx_bufs: GfxBuffers,
     state_needs_reset: bool,
 
-    level_num:           u16,
+    level_num: u16,
     vram_selection_mode: VramSelectionMode,
-    editing_mode:        EditingMode,
-    always_show_grid:    bool,
+    editing_mode: EditingMode,
+    always_show_grid: bool,
 
     #[cfg(debug_assertions)]
     debug_selection_bounds: bool,
 
-    tile_size_px:           f32,
-    zoom:                   f32,
-    pixels_per_point:       f32,
-    grid_size:              OnGrid<Vec2>,
+    tile_size_px: f32,
+    zoom: f32,
+    pixels_per_point: f32,
+    grid_size: OnGrid<Vec2>,
     hovering_selected_tile: bool,
-    selection_bounds:       Option<OnCanvas<Rect>>,
-    selection_offset:       Option<OnScreen<Vec2>>,
+    selection_bounds: Option<OnCanvas<Rect>>,
+    selection_offset: Option<OnScreen<Vec2>>,
 
-    selected_vram_tile:           (u32, u32),
-    selected_palette:             u32,
-    sprite_tiles:                 UndoableData<SpriteTiles>,
+    selected_vram_tile: (u32, u32),
+    selected_palette: u32,
+    sprite_tiles: UndoableData<SpriteTiles>,
     selected_sprite_tile_indices: HashSet<usize>,
 }
 
@@ -127,10 +127,8 @@ impl UiSpriteMapEditor {
     const MIN_ZOOM: f32 = 1.0;
 
     pub(super) fn layout(&mut self, ui: &mut Ui) {
-        TopBottomPanel::top("sprite_map_editor.top_panel").show_inside(ui, |ui| {
-            menu::bar(ui, |ui| self.menu_bar(ui));
-        });
-        SidePanel::left("sprite_map_editor.left_panel").resizable(false).show_inside(ui, |ui| self.left_panel(ui));
-        CentralPanel::default().show_inside(ui, |ui| self.central_panel(ui));
+        Panel::top("sprite_map_editor.top_panel").show(ui, |ui| self.menu_bar(ui));
+        Panel::left("sprite_map_editor.left_panel").resizable(false).show(ui, |ui| self.left_panel(ui));
+        CentralPanel::default().show(ui, |ui| self.central_panel(ui));
     }
 }

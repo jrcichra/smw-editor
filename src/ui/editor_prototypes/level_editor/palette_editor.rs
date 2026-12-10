@@ -24,8 +24,8 @@ const COLS: usize = 12;
 /// only rows flagged in `UiLevelEditor::shared_rows_dirty`.
 #[derive(Clone, Debug, Default)]
 pub(super) struct EditablePalettes {
-    pub bg:     [u16; 12],
-    pub fg:     [u16; 12],
+    pub bg: [u16; 12],
+    pub fg: [u16; 12],
     pub sprite: [u16; 12],
     pub shared: SharedPaletteTables,
 }
@@ -103,9 +103,9 @@ impl Undo for EditablePalettes {
 #[derive(Clone)]
 pub(super) struct Snes9xImportDialog {
     /// The savestate's live 256-color CGRAM plus its snapshot version.
-    pub cgram:                Snes9xCgram,
+    pub cgram: Snes9xCgram,
     /// Display name of the source file.
-    pub file_name:            String,
+    pub file_name: String,
     /// Destination: full shared palette tables, or just this level's
     /// BG/FG/sprite rows.
     pub import_shared_tables: bool,
@@ -746,10 +746,13 @@ impl UiLevelEditor {
     /// is applied until the user confirms a destination there.
     fn import_snes9x_savestate(&mut self) {
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("Snes9x savestate", &[
-                "000", "001", "002", "003", "004", "005", "006", "007", "008", "009", "o00", "o01", "o02", "o03",
-                "o04", "o05", "o06", "o07", "o08", "o09", "sst", "s9x",
-            ])
+            .add_filter(
+                "Snes9x savestate",
+                &[
+                    "000", "001", "002", "003", "004", "005", "006", "007", "008", "009", "o00", "o01", "o02", "o03",
+                    "o04", "o05", "o06", "o07", "o08", "o09", "sst", "s9x",
+                ],
+            )
             .pick_file()
         else {
             return;
@@ -1083,9 +1086,10 @@ impl UiLevelEditor {
                 .clicked()
             {
                 let colors: Vec<u16> = self.palettes.read(|pal| pal.group(group).to_vec());
-                crate::ui::clipboard::copy_payload(ui.ctx(), &crate::ui::clipboard::ClipboardPayload::PaletteRow {
-                    colors,
-                });
+                crate::ui::clipboard::copy_payload(
+                    ui.ctx(),
+                    &crate::ui::clipboard::ClipboardPayload::PaletteRow { colors },
+                );
                 self.palette_link_status = Some(format!("Copied {label} row (12 colors) to the clipboard."));
             }
         });
@@ -1158,7 +1162,7 @@ impl UiLevelEditor {
             }
 
             // Detect click
-            let mut resp = ui.interact(cell_rect, egui::Id::new(("pal_cell", group, col, index)), Sense::click());
+            let mut resp = ui.interact(cell_rect, egui::Id::unique(("pal_cell", group, col, index)), Sense::click());
             // Lunar Magic gradient gestures (v1.63 / v3.40): Alt+Right-Click
             // fills a gradient from the selected color to this cell,
             // Alt+Shift+Right-Click makes it vertical.

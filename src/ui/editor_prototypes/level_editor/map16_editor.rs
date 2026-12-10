@@ -271,9 +271,10 @@ impl UiLevelEditor {
             ui.separator();
             ui.horizontal(|ui| {
                 if ui.button("⧉ Copy block").on_hover_text("Copy this block's 4 tile words (Ctrl+C)").clicked() {
-                    crate::ui::clipboard::copy_payload(ctx, &crate::ui::clipboard::ClipboardPayload::Map16BlockWords {
-                        words: tile_words,
-                    });
+                    crate::ui::clipboard::copy_payload(
+                        ctx,
+                        &crate::ui::clipboard::ClipboardPayload::Map16BlockWords { words: tile_words },
+                    );
                     self.mwl_status = Some(format!("Copied Map16 block {block_id:#06X} to clipboard"));
                 }
                 if ui.button("⎘ Paste block").on_hover_text("Paste tile words from the clipboard (Ctrl+V)").clicked()
@@ -298,9 +299,10 @@ impl UiLevelEditor {
             if ctx.input(|i| i.events.contains(&egui::Event::Copy)) {
                 let block_id = self.selected_map16_block_for_edit.unwrap_or(self.draw_block_id);
                 let words = self.get_block_tile_words(block_id);
-                crate::ui::clipboard::copy_payload(ctx, &crate::ui::clipboard::ClipboardPayload::Map16BlockWords {
-                    words,
-                });
+                crate::ui::clipboard::copy_payload(
+                    ctx,
+                    &crate::ui::clipboard::ClipboardPayload::Map16BlockWords { words },
+                );
                 self.mwl_status = Some(format!("Copied Map16 block {block_id:#06X} to clipboard"));
             }
             if let Some(text) = crate::ui::clipboard::take_paste_text(ctx) {
@@ -568,12 +570,12 @@ impl UiLevelEditor {
         let changed = after.iter().filter(|(&t, &a)| before.get(&t).copied().unwrap_or(t) != a).count()
             + before.iter().filter(|(&t, &a)| !after.contains_key(&t) && t != a).count();
         let mut rom_bytes = std::fs::read(&self.rom_path)?;
-        let header_offset = super::mwl::smc_header_offset(&rom_bytes);
+        let header_offset = smwe_rom::rom_expansion::smc_header_offset(&rom_bytes);
         // Flush pending edits first so the reload below doesn't drop them.
         self.save_to_rom(&mut rom_bytes, header_offset != 0)?;
         smwe_rom::map16_expanded::write_acts_table(&mut rom_bytes, header_offset, &after)
             .map_err(|e| anyhow::anyhow!("{e}"))?;
-        super::mwl::write_rom_file_atomic(&self.rom_path, &rom_bytes)?;
+        crate::ui::atomic_write_with_backup(&self.rom_path, &rom_bytes)?;
         let fresh = smwe_rom::SmwRom::from_file(&self.rom_path)?;
         self.rom = std::sync::Arc::new(fresh);
         self.map16_edits = crate::undo::UndoableData::new(EditableMap16Edits::default());

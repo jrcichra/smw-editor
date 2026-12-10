@@ -5,11 +5,7 @@ use smwe_emu::{emu::CheckedMem, rom::Rom as EmuRom, Cpu};
 use smwe_rom::{
     font_map::{decode_editable_text, encode_message_checked, FontMap},
     message_boxes::{
-        pointer_slot_for_message,
-        MESSAGE_BOXES_MAX_SIZE,
-        MESSAGE_BOXES_SNES,
-        MESSAGE_NAMES,
-        MESSAGE_POINTER_COUNT,
+        pointer_slot_for_message, MESSAGE_BOXES_MAX_SIZE, MESSAGE_BOXES_SNES, MESSAGE_NAMES, MESSAGE_POINTER_COUNT,
         MESSAGE_POINTER_TABLE_SNES,
     },
     snes_utils::addr::{AddrPc, AddrSnes},
@@ -229,7 +225,7 @@ impl UiLevelEditor {
                                         pixels.push(egui::Color32::from_rgb(p[0], p[1], p[2]));
                                     }
                                 }
-                                let color_img = egui::ColorImage { size: [w as usize, h as usize], pixels };
+                                let color_img = egui::ColorImage::new([w as usize, h as usize], pixels);
                                 let tex = ui.ctx().load_texture(
                                     format!("message_raster_{i}"),
                                     color_img,

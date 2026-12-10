@@ -35,26 +35,26 @@ const VERSION: &str = "1";
 /// selection's top-left (`dx`, `dy` in tiles).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClipObject {
-    pub dx:          i32,
-    pub dy:          i32,
-    pub id:          u8,
-    pub settings:    u8,
+    pub dx: i32,
+    pub dy: i32,
+    pub id: u8,
+    pub settings: u8,
     pub is_extended: bool,
     pub extended_id: u8,
     /// Rendered footprint, row-major (`w * h` block IDs), so a paste can
     /// stamp the same tiles the source showed.
-    pub w:           u32,
-    pub h:           u32,
-    pub blocks:      Vec<u16>,
+    pub w: u32,
+    pub h: u32,
+    pub blocks: Vec<u16>,
 }
 
 /// One sprite on the clipboard, positioned relative to the selection's
 /// top-left (`dx`, `dy` in tiles).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClipSprite {
-    pub dx:         i32,
-    pub dy:         i32,
-    pub sprite_id:  u8,
+    pub dx: i32,
+    pub dy: i32,
+    pub sprite_id: u8,
     pub extra_bits: u8,
 }
 
@@ -225,9 +225,9 @@ fn decode_objects(rest: &str) -> Option<ClipboardPayload> {
                 return None;
             }
             sprites.push(ClipSprite {
-                dx:         parse_dec(f[1])?,
-                dy:         parse_dec(f[2])?,
-                sprite_id:  parse_dec(f[3])?,
+                dx: parse_dec(f[1])?,
+                dy: parse_dec(f[2])?,
+                sprite_id: parse_dec(f[3])?,
                 extra_bits: parse_dec(f[4])?,
             });
         }
@@ -334,26 +334,26 @@ mod tests {
         ClipboardPayload::LevelObjects {
             objects: vec![
                 ClipObject {
-                    dx:          0,
-                    dy:          0,
-                    id:          0x12,
-                    settings:    0x34,
+                    dx: 0,
+                    dy: 0,
+                    id: 0x12,
+                    settings: 0x34,
                     is_extended: false,
                     extended_id: 0,
-                    w:           2,
-                    h:           1,
-                    blocks:      vec![0x0100, 0x0101],
+                    w: 2,
+                    h: 1,
+                    blocks: vec![0x0100, 0x0101],
                 },
                 ClipObject {
-                    dx:          3,
-                    dy:          -1,
-                    id:          0x2F,
-                    settings:    0x00,
+                    dx: 3,
+                    dy: -1,
+                    id: 0x2F,
+                    settings: 0x00,
                     is_extended: true,
                     extended_id: 0x2A,
-                    w:           1,
-                    h:           1,
-                    blocks:      vec![0x25],
+                    w: 1,
+                    h: 1,
+                    blocks: vec![0x25],
                 },
             ],
             sprites: vec![ClipSprite { dx: 1, dy: 2, sprite_id: 0x0F, extra_bits: 2 }],

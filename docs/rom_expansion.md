@@ -5,7 +5,8 @@ out of free space entirely.
 
 ## What it does
 
-Grows a LoROM image to 1 MB, 2 MB, or 4 MB (32 Mbit, the LoROM cap):
+Grows a LoROM image to 1 MB, 2 MB, or 4 MB (32 Mbit, the LoROM cap). A vanilla
+3 MB (24 Mbit) SMW ROM expands to 4 MB:
 
 1. Appends `$FF`-filled banks to reach the target size.
 2. Rewrites the internal header:
@@ -45,8 +46,8 @@ heuristic only needs the pair to be complementary.)
 - LoROM only, capped at 4 MB. Larger needs ExLoROM, which now has full mapper
   support (see the SA-1/ExLoROM/ExHiROM mapper work); the expander itself
   still only writes plain LoROM layouts.
-- Only 512 KB / 1 MB / 2 MB sources are accepted; anything else is refused
-  with an error rather than guessed at.
+- Only 512 KB / 1 MB / 2 MB / 3 MB sources are accepted (3 MB is the vanilla
+  SMW image); anything else is refused with an error rather than guessed at.
 
 ## Verification
 

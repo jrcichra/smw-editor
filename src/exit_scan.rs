@@ -28,8 +28,7 @@ use smwe_rom::{
     level::{
         object_layer::{ExitObject, ExtendedInstance, ObjectInstance},
         secondary_entrance::SecondaryExitExtData,
-        Level,
-        LEVEL_COUNT,
+        Level, LEVEL_COUNT,
     },
     map16_expanded::{act_as_of, read_acts_table},
     snes_utils::rom::Rom,
@@ -41,11 +40,11 @@ use crate::level_png_export::{block_at, level_geom_of, load_level_cpu, screen_at
 #[derive(Debug, Clone)]
 pub struct UndefinedExit {
     /// Translevel (`0x000`–`0x1FF`).
-    pub level:  u16,
+    pub level: u16,
     /// Screen within the level holding the exit-enabled tiles.
     pub screen: u8,
     /// Why the screen was flagged.
-    pub kind:   UndefinedExitKind,
+    pub kind: UndefinedExitKind,
 }
 
 /// Why a screen was flagged by the scan.
@@ -59,14 +58,14 @@ pub enum UndefinedExitKind {
         /// `Some(i)` when the destination came through secondary exit `i`;
         /// `None` for a direct level destination.
         via_secondary: Option<u16>,
-        destination:   u16,
+        destination: u16,
     },
 }
 
 /// Full result of scanning the ROM's levels.
 #[derive(Debug)]
 pub struct ExitScanReport {
-    pub findings:       Vec<UndefinedExit>,
+    pub findings: Vec<UndefinedExit>,
     /// Levels successfully scanned (`0x000`–`0x1FF`).
     pub levels_scanned: u32,
     /// Levels skipped because their data failed to parse (corrupt or
@@ -125,7 +124,7 @@ fn exit_records(level: &Level) -> HashMap<u8, ExitObject> {
 pub fn scan_undefined_exits_with_progress(
     rom_bytes: &[u8], progress: &mut dyn FnMut(u32) -> bool,
 ) -> Result<ExitScanReport> {
-    let stripped: &[u8] = if rom_bytes.len() % 0x400 == 0x200 { &rom_bytes[0x200..] } else { rom_bytes };
+    let stripped: &[u8] = &rom_bytes[smwe_rom::rom_expansion::smc_header_offset(rom_bytes)..];
     let rom = Rom::new(stripped.to_vec()).context("parsing ROM image")?;
     let ext = SecondaryExitExtData::parse(rom_bytes).unwrap_or_default();
     let acts = read_acts_table(stripped, 0).unwrap_or_default();
@@ -172,7 +171,7 @@ pub fn scan_undefined_exits_with_progress(
                                 screen,
                                 kind: UndefinedExitKind::UndefinedDestination {
                                     via_secondary: exit.secondary_exit().then_some(exit.destination_level()),
-                                    destination:   dest,
+                                    destination: dest,
                                 },
                             });
                         }

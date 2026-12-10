@@ -59,12 +59,12 @@ const L2_TABLE_SNES: u32 = 0x05E600;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LevelPointers {
     /// Layer-1 object-data pointer (block starts with the 5-byte primary header).
-    pub l1:      u32,
+    pub l1: u32,
     /// Sprite-data pointer (bank `$07`; block starts with the 1-byte sprite header).
     pub sprites: u32,
     /// Layer-2 pointer (bank `$FF` = background tilemap, else object data
     /// with a 5-byte header).
-    pub l2:      u32,
+    pub l2: u32,
 }
 
 /// A shareable per-level data block.
@@ -82,12 +82,12 @@ pub enum BlockKind {
 #[derive(Debug, Clone, Default)]
 pub struct ShareReport {
     /// Levels whose pointer-table entry was repointed at a shared block.
-    pub levels_shared:   usize,
+    pub levels_shared: usize,
     /// Duplicate groups that were merged (each group = ≥2 levels now sharing
     /// one block).
-    pub groups_merged:   usize,
+    pub groups_merged: usize,
     /// Displaced duplicate blocks erased (`0xFF`-filled).
-    pub blocks_erased:   usize,
+    pub blocks_erased: usize,
     /// Bytes erased and thus reclaimed as free space.
     pub bytes_reclaimed: usize,
 }
@@ -97,9 +97,9 @@ pub struct ShareReport {
 /// [`share_data_between_levels`] would perform.
 #[derive(Debug, Clone)]
 pub struct DuplicateGroup {
-    pub kind:      BlockKind,
+    pub kind: BlockKind,
     /// `(level, SNES address)` of every holder, sorted by level number.
-    pub holders:   Vec<(u16, u32)>,
+    pub holders: Vec<(u16, u32)>,
     /// Length of the shared block in bytes.
     pub block_len: usize,
 }

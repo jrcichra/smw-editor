@@ -1,10 +1,6 @@
 use egui::{Context, Grid, ScrollArea, Slider};
 use smwe_rom::level::secondary_entrance::{
-    OverworldExit,
-    OwExitKind,
-    OwPlayerSwitch,
-    SecondaryExitOptions,
-    SECONDARY_ENTRANCE_COUNT_MAX,
+    OverworldExit, OwExitKind, OwPlayerSwitch, SecondaryExitOptions, SECONDARY_ENTRANCE_COUNT_MAX,
     SECONDARY_ENTRANCE_COUNT_VANILLA,
 };
 

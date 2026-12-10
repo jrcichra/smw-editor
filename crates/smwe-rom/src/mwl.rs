@@ -59,16 +59,11 @@ use crate::{
     compression::lc_rle1,
     direct_map16::{self, DirectMap16Data},
     exanimation::{self, ExAnimationData},
-    exgfx,
-    freespace,
+    exgfx, freespace,
     level::{
         dimensions::VANILLA_HORIZONTAL_HEIGHT_TILES,
         headers::{SecondaryHeader, SECONDARY_HEADER_SIZE},
-        Layer2Data,
-        Level,
-        LAYER2_HEADER_SIZE,
-        PRIMARY_HEADER_SIZE,
-        SPRITE_HEADER_SIZE,
+        Layer2Data, Level, LAYER2_HEADER_SIZE, PRIMARY_HEADER_SIZE, SPRITE_HEADER_SIZE,
     },
     snes_utils::{
         addr::{AddrPc, AddrSnes},
@@ -209,13 +204,13 @@ pub enum MwlError {
 /// never rejects longer directories.
 #[derive(Debug, Clone)]
 pub struct MwlFile {
-    pub version:     u16,
-    pub flags:       u32,
+    pub version: u16,
+    pub flags: u32,
     pub attribution: [u8; 48],
     /// Raw section payloads in directory order (level info, L1, L2,
     /// sprites, palette, secondary entrances, ExAnimation, ExGFX/bypass,
     /// Direct Map16).
-    pub sections:    [Vec<u8>; SECTION_COUNT],
+    pub sections: [Vec<u8>; SECTION_COUNT],
 }
 
 impl MwlFile {
@@ -398,12 +393,12 @@ pub fn encode_level_info(level_num: u16, secondary: &SecondaryHeader, height_til
 /// Decoded level-info section.
 #[derive(Debug, Clone)]
 pub struct LevelInfo {
-    pub level_num:    u16,
-    pub secondary:    SecondaryHeader,
+    pub level_num: u16,
+    pub secondary: SecondaryHeader,
     /// Dynamic level height in tiles (LM v3.00); 0 in the file means the
     /// vanilla default (27).
     pub height_tiles: u16,
-    pub raw:          [u8; LEVEL_INFO_SIZE],
+    pub raw: [u8; LEVEL_INFO_SIZE],
 }
 
 pub fn decode_level_info(section: &[u8]) -> Result<LevelInfo, MwlError> {
@@ -495,10 +490,10 @@ pub fn export_level(rom: &SmwRom, level_num: u32) -> Result<MwlFile, MwlError> {
     let section7 = encode_section(0, 0, &exgfx::encode_mwl_section(&rom.gfx_bypass, &rom.exgfx, level_num as u16));
 
     Ok(MwlFile {
-        version:     MWL_VERSION,
-        flags:       0,
+        version: MWL_VERSION,
+        flags: 0,
         attribution: mwl_attribution(),
-        sections:    [
+        sections: [
             section0,
             section1,
             section2,
@@ -561,8 +556,7 @@ fn snes_to_file(addr: u32, header_offset: usize) -> Result<usize, MwlError> {
 /// Write `data` at SNES address `addr` in raw ROM bytes.
 fn write_snes(rom_bytes: &mut [u8], addr: u32, data: &[u8], header_offset: usize) -> Result<(), MwlError> {
     let file = snes_to_file(addr, header_offset)?;
-    let end =
-        file.checked_add(data.len()).ok_or(MwlError::Truncated { needed: usize::MAX, have: rom_bytes.len() })?;
+    let end = file.checked_add(data.len()).ok_or(MwlError::Truncated { needed: usize::MAX, have: rom_bytes.len() })?;
     if end > rom_bytes.len() {
         return Err(MwlError::Truncated { needed: end, have: rom_bytes.len() });
     }
@@ -573,8 +567,7 @@ fn write_snes(rom_bytes: &mut [u8], addr: u32, data: &[u8], header_offset: usize
 /// Write `data` at PC address `pc` in raw ROM bytes.
 fn write_pc(rom_bytes: &mut [u8], pc: usize, data: &[u8], header_offset: usize) -> Result<(), MwlError> {
     let file = pc + header_offset;
-    let end =
-        file.checked_add(data.len()).ok_or(MwlError::Truncated { needed: usize::MAX, have: rom_bytes.len() })?;
+    let end = file.checked_add(data.len()).ok_or(MwlError::Truncated { needed: usize::MAX, have: rom_bytes.len() })?;
     if end > rom_bytes.len() {
         return Err(MwlError::Truncated { needed: end, have: rom_bytes.len() });
     }
@@ -806,10 +799,10 @@ mod tests {
     #[test]
     fn container_round_trip() {
         let file = MwlFile {
-            version:     MWL_VERSION,
-            flags:       0,
+            version: MWL_VERSION,
+            flags: 0,
             attribution: mwl_attribution(),
-            sections:    [vec![1, 2, 3], vec![4, 5], vec![], vec![6], vec![], vec![], vec![], vec![], vec![]],
+            sections: [vec![1, 2, 3], vec![4, 5], vec![], vec![6], vec![], vec![], vec![], vec![], vec![]],
         };
         let bytes = file.encode().unwrap();
         assert_eq!(&bytes[0..2], b"LM");
@@ -826,12 +819,8 @@ mod tests {
         // The Direct Map16 ninth directory entry is only emitted when the
         // level actually has DM16 data, so files without it keep Lunar
         // Magic 3.63's exact 8-entry directory shape.
-        let mut file = MwlFile {
-            version:     MWL_VERSION,
-            flags:       0,
-            attribution: mwl_attribution(),
-            sections:    Default::default(),
-        };
+        let mut file =
+            MwlFile { version: MWL_VERSION, flags: 0, attribution: mwl_attribution(), sections: Default::default() };
         file.sections[SECTION_LEVEL_INFO] = vec![1, 2, 3];
 
         let bytes = file.encode().unwrap();
@@ -852,14 +841,10 @@ mod tests {
 
     #[test]
     fn rejects_bad_signature() {
-        let mut bytes = MwlFile {
-            version:     MWL_VERSION,
-            flags:       0,
-            attribution: mwl_attribution(),
-            sections:    Default::default(),
-        }
-        .encode()
-        .unwrap();
+        let mut bytes =
+            MwlFile { version: MWL_VERSION, flags: 0, attribution: mwl_attribution(), sections: Default::default() }
+                .encode()
+                .unwrap();
         bytes[0] = b'X';
         assert!(matches!(MwlFile::decode(&bytes), Err(MwlError::BadSignature)));
     }
@@ -935,26 +920,26 @@ mod tests {
     fn exanimation_section_round_trip() {
         use crate::exanimation::{ExAnimFrame, ExAnimFrameKind, ExAnimTrigger, ExAnimation};
         let anim = ExAnimation {
-            frames:           vec![
+            frames: vec![
                 ExAnimFrame {
-                    kind:            ExAnimFrameKind::Line8x8,
-                    dest:            0x1940,
-                    speed:           0,
-                    trigger:         ExAnimTrigger::Always,
-                    trigger_num:     0,
-                    frames:          3,
+                    kind: ExAnimFrameKind::Line8x8,
+                    dest: 0x1940,
+                    speed: 0,
+                    trigger: ExAnimTrigger::Always,
+                    trigger_num: 0,
+                    frames: 3,
                     units_per_frame: 1,
-                    payload:         vec![0x1920, 0x1930, 0x1950],
+                    payload: vec![0x1920, 0x1930, 0x1950],
                 },
                 ExAnimFrame {
-                    kind:            ExAnimFrameKind::PaletteRotate,
-                    dest:            0x00,
-                    speed:           0,
-                    trigger:         ExAnimTrigger::Always,
-                    trigger_num:     0,
-                    frames:          3,
+                    kind: ExAnimFrameKind::PaletteRotate,
+                    dest: 0x00,
+                    speed: 0,
+                    trigger: ExAnimTrigger::Always,
+                    trigger_num: 0,
+                    frames: 3,
                     units_per_frame: 3,
-                    payload:         vec![0x0000, 0x2000, 0x4000],
+                    payload: vec![0x0000, 0x2000, 0x4000],
                 },
             ],
             disable_original: true,
@@ -1090,16 +1075,19 @@ mod tests {
     fn direct_map16_section_round_trip() {
         use crate::direct_map16::{DirectMap16Condition, DirectMap16Data, DirectMap16Object};
         let mut data = DirectMap16Data::default();
-        data.levels.insert(0x105, vec![DirectMap16Object {
-            x:         3,
-            y:         5,
-            w:         4,
-            h:         2,
-            pw:        2,
-            ph:        1,
-            tiles:     vec![0x25, 0x26],
-            condition: Some(DirectMap16Condition { ram_addr: 0x14AF, bit: 8 }),
-        }]);
+        data.levels.insert(
+            0x105,
+            vec![DirectMap16Object {
+                x: 3,
+                y: 5,
+                w: 4,
+                h: 2,
+                pw: 2,
+                ph: 1,
+                tiles: vec![0x25, 0x26],
+                condition: Some(DirectMap16Condition { ram_addr: 0x14AF, bit: 8 }),
+            }],
+        );
         let section = encode_section(0, 0, &data.encode());
         let (_, _, payload) = decode_section(SECTION_DIRECT_MAP16, &section).unwrap();
         let back = DirectMap16Data::decode(payload).unwrap();
@@ -1122,16 +1110,10 @@ mod tests {
         // vanilla ROM's bank-$0C free space on reimport; 0x105's does not,
         // which is a pre-existing import_level limitation unrelated to DM16.)
         let mut data = DirectMap16Data::default();
-        data.levels.insert(0x0, vec![DirectMap16Object {
-            x:         8,
-            y:         16,
-            w:         3,
-            h:         3,
-            pw:        1,
-            ph:        1,
-            tiles:     vec![0x130],
-            condition: None,
-        }]);
+        data.levels.insert(
+            0x0,
+            vec![DirectMap16Object { x: 8, y: 16, w: 3, h: 3, pw: 1, ph: 1, tiles: vec![0x130], condition: None }],
+        );
         data.write_to_rom(&mut bytes, 0).unwrap();
         let rom = SmwRom::from_rom(Rom::new(bytes.clone()).unwrap()).expect("reparse authored ROM");
 

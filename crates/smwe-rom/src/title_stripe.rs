@@ -86,16 +86,16 @@ pub struct TitleStripeCommand {
     /// VRAM word destination.
     pub vram_dest: u16,
     /// True = vertical (32-word stride), false = horizontal (1-word stride).
-    pub vertical:  bool,
+    pub vertical: bool,
     /// True = RLE: `tiles` holds the single repeated tile word.
-    pub rle:       bool,
+    pub rle: bool,
     /// Raw payload byte count from the flags (`nbytes`). For RLE this may be
     /// odd (the vanilla player-select stripe uses 29); the repeat count is
     /// `nbytes / 2`.
-    pub nbytes:    usize,
+    pub nbytes: usize,
     /// Payload tile words, little-endian in the stripe. For RLE this is the
     /// single repeated word.
-    pub tiles:     Vec<u16>,
+    pub tiles: Vec<u16>,
 }
 
 impl TitleStripeCommand {
@@ -262,10 +262,10 @@ impl TitleTileGrid {
                     }
                     commands.push(TitleStripeCommand {
                         vram_dest: TITLE_TILEMAP_VRAM_BASE + tilemap_64x64_word_offset(x0, y) as u16,
-                        vertical:  false,
-                        rle:       false,
-                        nbytes:    (x - x0) * 2,
-                        tiles:     row[x0..x].to_vec(),
+                        vertical: false,
+                        rle: false,
+                        nbytes: (x - x0) * 2,
+                        tiles: row[x0..x].to_vec(),
                     });
                 }
             }
@@ -747,18 +747,12 @@ mod credits_tests {
         let cmds = vec![
             TitleStripeCommand {
                 vram_dest: 0x5000,
-                vertical:  false,
-                rle:       false,
-                nbytes:    4,
-                tiles:     vec![0x1234, 0x5678],
+                vertical: false,
+                rle: false,
+                nbytes: 4,
+                tiles: vec![0x1234, 0x5678],
             },
-            TitleStripeCommand {
-                vram_dest: 0x6000,
-                vertical:  false,
-                rle:       true,
-                nbytes:    100,
-                tiles:     vec![0x38FC],
-            },
+            TitleStripeCommand { vram_dest: 0x6000, vertical: false, rle: true, nbytes: 100, tiles: vec![0x38FC] },
         ];
         let (non_l3, l3) = split_credits_commands(&cmds);
         assert_eq!(non_l3.len(), 1);

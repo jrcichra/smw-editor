@@ -21,13 +21,9 @@ use std::{path::Path, sync::Arc};
 
 use image::{imageops, Rgb, RgbImage};
 use smw_editor::render_util::{
-    bg_map16_block_words,
-    fill_rect,
-    rect_border,
-    render_bg_tilemap,
-    BG_TILEMAP_CANVAS_H,
-    BG_TILEMAP_CANVAS_W,
+    bg_map16_block_words, fill_rect, rect_border, render_bg_tilemap, BG_TILEMAP_CANVAS_H, BG_TILEMAP_CANVAS_W,
 };
+use smw_editor::render_util::{draw_text, load_font, SANS_BOLD_CANDIDATES, SANS_CANDIDATES};
 use smwe_emu::{emu::CheckedMem, rom::Rom as EmuRom, Cpu};
 use smwe_rom::{
     level::{
@@ -36,10 +32,6 @@ use smwe_rom::{
     },
     SmwRom,
 };
-use smw_editor::render_util::{draw_text, load_font};
-
-const SANS_CANDIDATES: &[&str] = &["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"];
-const SANS_BOLD_CANDIDATES: &[&str] = &["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"];
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
@@ -52,7 +44,7 @@ fn main() -> anyhow::Result<()> {
     let level_arg = args.iter().find_map(|a| a.strip_prefix("--level="));
 
     let raw = std::fs::read(Path::new(rom_path)).expect("cannot read ROM");
-    let rom_bytes = if raw.len() % 0x400 == 0x200 { raw[0x200..].to_vec() } else { raw };
+    let rom_bytes = raw[smwe_rom::rom_expansion::smc_header_offset(&raw)..].to_vec();
 
     // Real data path, identical to the UI: parse the ROM's level list, take a
     // background level's tilemap and Map16 bank.
