@@ -34,3 +34,8 @@ debug
 # Local secrets/config — never commit
 .env
 .env.*
+
+# Lunar Magic exports of a specific ROM. A .mwl carries that ROM's level data, so
+# these must stay out of version control. Regenerate them locally with:
+#   Lunar Magic.exe -ExportLevel rom.smc tests/fixtures/lm371_level_0001.mwl 1
+tests/fixtures/lm371_*.mwl
