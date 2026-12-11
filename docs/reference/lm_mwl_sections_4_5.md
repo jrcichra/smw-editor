@@ -303,7 +303,7 @@ refusing to import when either is non-zero remains the right behaviour: the
 tables are dynamically allocated, their base addresses are baked per ROM, and
 this repo does not locate them.
 
-A caution found while checking this: on `hack.smc` the bytes at `$05DC86`
+A caution found while checking this: on a hack ROM the bytes at `$05DC86`
 decode to `a9 07 85`, which is 65816 code (`LDA #$07` / `STA $D0`), not a
 pointer. The address in the spec is not reliably where a given ROM keeps it, so
 nothing here should try to read those tables directly.

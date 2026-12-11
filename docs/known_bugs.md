@@ -4,7 +4,7 @@ Findings proven by running code, not by reading it. Each has a reproduction.
 
 ## FIXED: `import_level` allocated layer 2 inside the layer 1 data it just wrote
 
-**Proven on `hack.smc`, level `0x9`, by `mwl::tests::export_import_round_trip_l2_objects`.**
+**Proven on a hack ROM, level `0x9`, by `mwl::tests::export_import_round_trip_l2_objects`.**
 
 Round-tripping a level through export and import changes its layer-1 payload:
 
@@ -86,7 +86,7 @@ making layer 2 ignore the cursor fails it again.
 background compressing small enough to fit the vanilla bank-`$0C` free space.
 Both are stated in their own comments.
 
-They cannot pass against `hack.smc`, which is a hack. The repository's only
+They cannot pass against a hack ROM. The repository's only
 usable ROM is that hack - `smw.smc` is a stub whose SNES header at `0xFFC0` is
 all `0xFF` - so there is currently no ROM in the tree these tests were written
 for.
@@ -113,7 +113,7 @@ Measured by running the same tests against two different ROMs:
 | | `smwe-rom` | `smw-editor` |
 |---|---|---|
 | clean 512 KB vanilla SMW | 67 passed, 3 failed | 10 passed, 2 failed |
-| `hack.smc` (2 MB LM hack) | 43 passed, 27 failed | 8 passed, 4 failed |
+| 2 MB hack ROM | 43 passed, 27 failed | 8 passed, 4 failed |
 
 The failures split three ways, and each group passes on a different ROM:
 
@@ -122,7 +122,7 @@ The failures split three ways, and each group passes on a different ROM:
 - **Lunar Magic facts.** `palette_matches_lunar_magic_layout` and
   `export_carries_the_custom_palette_verbatim` - a level having a custom palette
   behind `$0EF600`. They say so explicitly now and pass on the hack.
-- **`hack.smc` facts.** `reads_screen_count_and_backdrop_from_a_real_rom` and
+- **Hack-ROM facts.** `reads_screen_count_and_backdrop_from_a_real_rom` and
   `real_rom_level_105_export_dimensions` hardcode what that hack's level `0x105`
   contains; the second one's own message reads "the hack ROM's level 0x105 spans 4
   screens". Clean SMW's level `0x105` spans 20. These pass on the hack, fail on
@@ -174,7 +174,7 @@ failures as environmental.
 
 ## 31 real-ROM tests fail, because the only ROM in the tree is a hack
 
-Measured, and previously under-reported. `ROM_PATH=hack.smc` gives:
+Measured, and previously under-reported. `ROM_PATH=/path/to/your-hack.smc` gives:
 
 | Crate | Passed | Failed |
 |---|---|---|
@@ -210,7 +210,7 @@ reading what it counted. Here it hid 27 failures across many rounds.
 the ROM crate directly instead:
 
 ```
-ROM_PATH=$PWD/hack.smc cargo test -p smwe-rom --lib -- --ignored
+ROM_PATH=/path/to/your-hack.smc cargo test -p smwe-rom --lib -- --ignored
 ```
 
 This was missed for several rounds because the failures printed no `test result`
@@ -222,7 +222,7 @@ and have no cursor: `level/sprite_header_ext.rs`, `level/entrance_extras.rs`,
 `level/custom_palette.rs`, `level/dimensions.rs`, `level/secondary_entrance.rs`
 and `level/background.rs`, plus the ExGFX and Direct Map16 paths.
 
-They are not observed to collide. Scanning `hack.smc` finds **270 valid RATS
+They are not observed to collide. Scanning a hack ROM finds **270 valid RATS
 blocks with zero overlapping pairs**, and the same is true after importing a
 level. A collision needs two sequential writes where the first ends in `0xFF`,
 and these write structured tag-plus-payload blocks rather than object streams.
@@ -272,7 +272,7 @@ empty on export, which loses information but does not invent it.
 
 ## The object parser reads past the end of the stream on some levels
 
-**Symptom.** Exporting level 3 of `hack.smc` produces 268 bytes of layer-1
+**Symptom.** Exporting level 3 of a hack ROM produces 268 bytes of layer-1
 object stream where Lunar Magic produces 260. The extra eight bytes are not level
 data. Walking the parser's objects near the end:
 
@@ -509,7 +509,7 @@ but carries nothing.
 that they belong to Lunar Magic's dynamically allocated tables and dropping them
 would lose data.
 
-Lunar Magic's own export of level 1 in `hack.smc` trips that check:
+Lunar Magic's own export of level 1 in a hack ROM trips that check:
 
 ```
 record: 01 00 a7 42 52 01 00 00
@@ -539,7 +539,7 @@ Since the cause is unidentified, the plan was to at least warn: compare the pars
 stream against the block's declared size and tell the user when the parser has run
 past it.
 
-It does not work as a warning. Run over all 512 levels of `hack.smc` it flags
+It does not work as a warning. Run over all 512 levels of a hack ROM it flags
 **77**, against five verified by hand. Many of the flagged levels declare zero bytes
 of stream, which means the tag read is not the layer-1 data's tag at all - levels
 whose data is shared between levels point into a block that does not start where the

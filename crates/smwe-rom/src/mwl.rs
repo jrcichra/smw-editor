@@ -709,7 +709,7 @@ pub const MWL_SECONDARY_ENTRANCE_BYTES: usize = 8;
 /// MWL section 4 payload: 257 BGR555 words. Word 0 is the back area colour,
 /// then 256 colours forming a complete CGRAM image. Measured from Lunar Magic's
 /// own ROM writes rather than from a spec: every entry the table at `$0EF600`
-/// names in `hack.smc` points at 514 bytes whose 257 words all have bit 15
+/// names in a hack ROM points at 514 bytes whose 257 words all have bit 15
 /// clear, as BGR555 requires, behind a RATS tag whose size field reads 513.
 pub const MWL_PALETTE_PAYLOAD_LEN: usize = 0x202;
 
@@ -757,7 +757,7 @@ const LM_PALETTE_ENGINE_FLAG: u32 = 0x0095E9;
 
 /// The inverse of `AddrPc::try_from_lorom` for data addresses. The forward
 /// mapping discards bit 15 because LoROM mirrors it, but a stored SNES pointer
-/// carries it: `hack.smc` holds `$14B834` for the payload at PC `$A3834`.
+/// carries it: on the reference ROM `$14B834` for the payload at PC `$A3834`.
 fn pc_to_snes_pointer(pc: usize) -> u32 {
     (((pc >> 15) & 0x7F) as u32) << 16 | ((pc & 0x7FFF) as u32) | 0x8000
 }
@@ -1224,7 +1224,7 @@ mod tests {
         assert_eq!(rom, before);
     }
 
-    /// The inverse mapping has to reproduce real pointers. `hack.smc` holds
+    /// The inverse mapping has to reproduce real pointers. A hack ROM holds
     /// `$14B834` for the payload at PC `$A3834`, so bit 15 - which the forward
     /// LoROM mapping discards because it mirrors - is present in a stored
     /// pointer. An implementation that forgets it writes an address 0x8000 low.
@@ -1478,7 +1478,7 @@ mod tests {
     /// Export must carry a level's custom palette out verbatim, and must leave
     /// the section empty for a level that uses SMW's shared palettes.
     ///
-    /// `hack.smc` has custom palettes on levels 1, 2, 3, 4 and 6, so this
+    /// A reference hack ROM has custom palettes on levels 1, 2, 3, 4 and 6, so this
     /// checks a level that has one and a level that does not rather than
     /// asserting against a fixture.
     #[test]
@@ -1575,7 +1575,7 @@ mod tests {
         assert_eq!(raw_for_flag[flag], 0x5C,
             "this test needs a ROM with Lunar Magic's palette engine installed");
 
-        let src = 1u32; // hack.smc has a custom palette here
+        let src = 1u32; // the reference ROM has a custom palette here
         let dst = 0x77u32;
 
         let mwl = export_level(&rom, src).unwrap();

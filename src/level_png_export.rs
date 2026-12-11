@@ -295,7 +295,7 @@ mod tests {
         // used to assert 0x20 screens — the fixed table — which padded a
         // 4-screen level with 28 screens of empty canvas.
         let header = crate::render_util::level_header(&rom_bytes, 0x105).expect("level 0x105 header");
-        assert_eq!(header.screens, 4, "the hack ROM's level 0x105 spans 4 screens");
+        assert_eq!(header.screens, 4, "the reference ROM's level 0x105 spans 4 screens");
         assert_eq!(img.width, header.screens * 16 * 16, "canvas width follows the level length");
         assert_eq!(img.height, 27 * 16, "horizontal level is 27 blocks tall");
         assert_eq!(img.pixels.len(), (img.width * img.height * 3) as usize);

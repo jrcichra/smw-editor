@@ -138,7 +138,7 @@ The ext 01 is gone. `from_object_layer` uses it only to update `current_screen`
 and then discards it, and nothing re-emits the X nibble.
 
 **Whether that loses anything depends on a question this repo cannot answer,
-and the evidence does not favour the band reading.** Scanning `hack.smc`
+and the evidence does not favour the band reading.** Scanning a hack ROM
 properly - skipping the 59 unused all-zero level slots and treating ext 0 as
 the 4-byte exit record it is.
 
@@ -152,7 +152,7 @@ it named was wrong.
 The corrected count comes from the editor's own parser rather than a throwaway
 script: **7 band candidates, in levels `0x01` (5) and `0x02` (2)**. That is
 `band_carrying_instances` in `level_editor/object_layer.rs`, asserted against
-`hack.smc` by `band_real_rom_tests::counts_bands_on_a_real_level`.
+a hack ROM by `band_real_rom_tests::counts_bands_on_a_real_level`.
 
 The values themselves are weak evidence for the band reading:
 
@@ -239,7 +239,7 @@ The contract says ext 01 carries its band in the **X nibble** and ext 03 in
 because section 9c already pins `screen := b1 & 0x1F`, which leaves the X nibble
 `b2 & 0x0F` free. For ext 03 it does not: section 9c says `screen := b2`, so Y
 would be `b1`'s field, but then it never says where that object's own position
-comes from. `hack.smc` has 35 ext 03 instances and nothing in them
+comes from. The hack ROM has 35 ext 03 instances and nothing in them
 disambiguates it.
 
 So ext 01 band tracking can be written from what is known. ext 03 cannot, and

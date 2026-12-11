@@ -310,7 +310,7 @@ impl Undo for EditableObjectLayer {
 /// The encoding is not pinned down by any source found (see
 /// docs/reference/lm_pipedream_contract.md), so this counts candidates rather
 /// than asserting they are bands: a non-zero band field is the signal, and the
-/// 7 such instances in `hack.smc` (levels 0x01 and 0x02) may be unused bytes.
+/// 7 such instances in a reference hack ROM (levels 0x01 and 0x02) may be unused bytes.
 pub fn band_carrying_instances(raw: &[u8]) -> usize {
     let mut count = 0;
     let mut i = 0;
@@ -723,7 +723,7 @@ mod band_tests {
 #[cfg(test)]
 mod band_real_rom_tests {
     /// The counter has to work on real object streams, not just hand-built ones.
-    /// Level 0x66 of hack.smc is known to contain ext 01 entries with a
+    /// Level 0x66 of the reference ROM is known to contain ext 01 entries with a
     /// non-zero X nibble, so a zero here would mean the parser is out of phase
     /// with the ROM even though the synthetic tests pass.
     #[test]

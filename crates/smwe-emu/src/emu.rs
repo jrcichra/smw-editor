@@ -1245,13 +1245,35 @@ mod lm_map16_tests {
     use super::{decompress_sublevel, lm_bg_map16_base, lm_ext_map16_data_addr, CheckedMem};
     use crate::rom::Rom;
 
-    /// Load a repo-root ROM into a fresh CPU, or return None so the test can be
-    /// skipped when the (git-ignored) ROM file is not present (e.g. in CI).
-    fn load_cpu(rom_name: &str) -> Option<Cpu<CheckedMem>> {
+    /// Load a Lunar Magic hack ROM into a fresh CPU, or return None so the test
+    /// can be skipped when no ROM is available (e.g. in CI).
+    ///
+    /// The path comes from ROM_PATH, like every other real-ROM test here. Nothing
+    /// in the source names a particular ROM: these tests need a hack with Lunar
+    /// Magic's relocations, and which hack you point them at is not the repo's
+    /// business.
+    fn load_cpu() -> Option<Cpu<CheckedMem>> {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let rom_path = root.join(rom_name);
+        let rom_path = std::env::var("ROM_PATH").map(PathBuf::from)
+            .unwrap_or_else(|_| root.join("hack.smc"));
         let raw = std::fs::read(&rom_path).ok()?;
         let bytes = if raw.len() % 0x400 == 0x200 { raw[0x200..].to_vec() } else { raw };
+        let sym = std::fs::read_to_string(root.join("symbols/SMW_U.sym")).ok()?;
+        let mut rom = Rom::new(bytes);
+        rom.load_symbols(&sym);
+        Some(Cpu::new(CheckedMem::new(Arc::new(rom))))
+    }
+
+    /// Load a vanilla SMW ROM. Separate from load_cpu because these tests assert
+    /// what vanilla does NOT have, so pointing them at a hack would pass for the
+    /// wrong reason.
+    fn load_vanilla_cpu() -> Option<Cpu<CheckedMem>> {
+        let path = std::env::var("VANILLA_ROM_PATH")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").join("smw.smc"));
+        let raw = std::fs::read(&path).ok()?;
+        let bytes = if raw.len() % 0x400 == 0x200 { raw[0x200..].to_vec() } else { raw };
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         let sym = std::fs::read_to_string(root.join("symbols/SMW_U.sym")).ok()?;
         let mut rom = Rom::new(bytes);
         rom.load_symbols(&sym);
@@ -1267,8 +1289,8 @@ mod lm_map16_tests {
     /// stray byte-pattern match that would run garbage on a vanilla ROM.
     #[test]
     fn vanilla_has_no_lm_resolvers() {
-        let Some(mut cpu) = load_cpu("smw.smc") else {
-            eprintln!("skipping: smw.smc not present");
+        let Some(mut cpu) = load_vanilla_cpu() else {
+            eprintln!("skipping: no vanilla ROM at $VANILLA_ROM_PATH");
             return;
         };
         decompress_sublevel(&mut cpu, 0x105);
@@ -1280,12 +1302,12 @@ mod lm_map16_tests {
     /// On a Lunar Magic ROM, the relocated BG Map16 table must reproduce the
     /// vanilla page-0 background block data byte-for-byte (LM copies the
     /// original blocks into its expanded table), proving the resolved base and
-    /// the `base + id*8` addressing are correct. the hack ROM level 0x106 uses a
+    /// the `base + id*8` addressing are correct. The reference hack uses a
     /// relocated background.
     #[test]
     fn lm_bg_base_reproduces_vanilla_page0() {
-        let Some(mut cpu) = load_cpu("hack.smc") else {
-            eprintln!("skipping: hack.smc not present");
+        let Some(mut cpu) = load_cpu() else {
+            eprintln!("skipping: no ROM at $ROM_PATH");
             return;
         };
         decompress_sublevel(&mut cpu, 0x106);
@@ -1306,8 +1328,8 @@ mod lm_map16_tests {
     /// resolver correctly (right input scaling, right result registers).
     #[test]
     fn lm_ext_resolver_matches_0fbe_for_vanilla_ids() {
-        let Some(mut cpu) = load_cpu("hack.smc") else {
-            eprintln!("skipping: hack.smc not present");
+        let Some(mut cpu) = load_cpu() else {
+            eprintln!("skipping: no ROM at $ROM_PATH");
             return;
         };
         decompress_sublevel(&mut cpu, 0x105);
@@ -1325,8 +1347,8 @@ mod lm_map16_tests {
     /// original CPU's WRAM, VRAM, CGRAM and registers byte-identical.
     #[test]
     fn resolvers_do_not_disturb_original_cpu() {
-        let Some(mut cpu) = load_cpu("hack.smc") else {
-            eprintln!("skipping: hack.smc not present");
+        let Some(mut cpu) = load_cpu() else {
+            eprintln!("skipping: no ROM at $ROM_PATH");
             return;
         };
         decompress_sublevel(&mut cpu, 0x106);

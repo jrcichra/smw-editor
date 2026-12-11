@@ -1,7 +1,7 @@
 # Where this editor's `.mwl` export differs from Lunar Magic's
 
 Measured by running Lunar Magic 3.71 headlessly and comparing its output against
-this editor's, section by section, across twelve levels of `hack.smc`:
+this editor's, section by section, across twelve levels of a hack ROM:
 
 ```
 Lunar Magic.exe -ExportLevel rom.smc out.mwl <level>
@@ -157,7 +157,7 @@ they do not block an import.
 
 Two caveats found while doing it.
 
-**`-ImportLevel` needs a vanilla ROM.** On `hack.smc` - a real Lunar Magic hack
+**`-ImportLevel` needs a vanilla ROM.** On a hack ROM - a real Lunar Magic hack
 - it opens a GUI file picker and times out, exactly as `lm_pipedream_contract.md`
 documents. The import test above ran against a clean 512 KB image.
 
@@ -328,7 +328,7 @@ combinations would add 21.
 ## 84 index combinations produce 15 palettes, and nothing groups them cleanly
 
 Collected one export per distinct header-index combination: **84 combinations**
-across the 498 shared-palette levels of `hack.smc`.
+across the 498 shared-palette levels of a hack ROM.
 
 They produce only **15 distinct palettes**. So the indices are far from a basis for
 the output - most combinations share one.
@@ -397,7 +397,7 @@ Recorded so the next person does not re-run these groupings.
 
 The section-4 export was reported as byte-identical to Lunar Magic's. That was
 checked against two fixture levels. Checked against all **13** levels of
-`hack.smc` that have a non-zero `$0EF600` entry:
+a hack ROM that have a non-zero `$0EF600` entry:
 
 ```
 compared=13  identical=5  differ=8

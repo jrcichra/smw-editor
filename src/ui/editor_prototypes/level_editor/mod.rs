@@ -2175,7 +2175,7 @@ impl UiLevelEditor {
             if bands > 0 {
                 // Worded as "look like", not "are": the counter reports candidates,
                 // because no source pins the encoding and the fields found in
-                // hack.smc do not look like a band sequence. Saying they are
+                // the reference ROM do not look like a band sequence. Saying they are
                 // bands would be the same overstatement the docs correct.
                 self.mwl_status = Some(format!(
                     "{} object stream entr{} look like Lunar Magic band markers (rows past 31). \

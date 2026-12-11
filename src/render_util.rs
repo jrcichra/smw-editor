@@ -470,7 +470,7 @@ mod header_tests {
     fn reads_screen_count_and_backdrop_from_a_real_rom() {
         let path = std::env::var("ROM_PATH").expect("set ROM_PATH");
         let rom = std::fs::read(path).unwrap();
-        // hack.smc: level 0x105 is 4 screens (level_length 3).
+        // reference hack ROM: level 0x105 is 4 screens (level_length 3).
         let h = level_header(&rom, 0x105).expect("level 0x105 header");
         println!("level 0x105: screens={} backdrop={:?}", h.screens, h.backdrop);
         assert_eq!(h.screens, 4);

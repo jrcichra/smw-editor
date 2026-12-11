@@ -3,7 +3,7 @@ use smwe_rom::{
     snes_utils::rom::Rom,
 };
 
-/// hack.smc is a real 2 MB LoROM hack. Expansion must work on a genuine
+/// The ROM is a real 2 MB LoROM hack. Expansion must work on a genuine
 /// image, not just the synthetic fixtures, and must keep the ROM parseable.
 #[test]
 #[ignore]
@@ -11,7 +11,7 @@ fn expand_a_real_2mb_rom() {
     let path = std::env::var("ROM_PATH").expect("set ROM_PATH");
     let raw = std::fs::read(&path).expect("read ROM");
     println!("file {} bytes, SMC header? {}", raw.len(), has_smc_header(&raw));
-    assert!(has_smc_header(&raw), "hack.smc carries a 512-byte header");
+    assert!(has_smc_header(&raw), "the test ROM carries a 512-byte header");
     assert_eq!(smc_header_offset(&raw), 0x200);
 
     let body = &raw[smc_header_offset(&raw)..];

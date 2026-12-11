@@ -19,7 +19,7 @@ layouts were compared against the real tool rather than guessed.
 ## What it corroborates
 
 Three things this repo derived by measuring Lunar Magic's own ROM writes in
-`hack.smc`, arrived at independently:
+a hack ROM, arrived at independently:
 
 | This repo | Their code |
 |---|---|

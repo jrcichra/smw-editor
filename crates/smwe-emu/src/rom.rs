@@ -109,7 +109,7 @@ pub struct Rom {
 /// SNES internal header's checksum/complement pair at the LoROM and HiROM
 /// locations, then refining with the header's map-mode byte. This mirrors the
 /// heuristic used by real emulators and by `smwe-rom`'s header parser, so an
-/// expanded LoROM hack (e.g. the hack ROM), a HiROM hack, an ExLoROM/ExHiROM image,
+/// expanded LoROM hack (e.g. a 2 MB LoROM hack), a HiROM hack, an ExLoROM/ExHiROM image,
 /// and SA-1 packs (Mode 23/25) all map correctly instead of everything being
 /// forced to LoROM. SA-1 ROMs expose their cartridge ROM to the S-CPU with
 /// plain LoROM/HiROM bus addressing, so they map with the base layout.
